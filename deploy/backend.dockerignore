@@ -1,5 +1,0 @@
-# Allowlist.
-**
-!package.json
-!src
-!deploy/backup.mjs

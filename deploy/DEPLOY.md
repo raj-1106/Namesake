@@ -1,150 +1,191 @@
-# Deploying Namesake on Fly.io
+# Deploying Namesake
 
-You run these. Nothing here has been deployed or built yet. Run from the repo root in WSL.
+The live setup: the backend on one AWS EC2 instance (Amazon Linux 2023, x86_64) and the web app on Vercel.
 
-Two apps: `namesake-api` (one Machine plus a 1 GB volume) and `namesake-web`.
+| Part | Where |
+|---|---|
+| Web app | Vercel, root directory `web`: https://whosknocking.vercel.app |
+| Backend | `https://52-64-81-219.sslip.io`: Caddy (HTTPS) in front of a Node 24 service |
+| Database | SQLite in `/var/lib/namesake` |
 
-## Cost (fly.io/docs, read 8 Dec 2026)
-- Without a card: $1 of credit, expiring after 7 days. Add a card before launch.
-- shared-cpu-1x 512 MB in `iad`: $3.69/month each, so about $7.38 for both, plus volume ($0.15/GB) and outbound traffic.
-- That is over the Free plan's $5. Going over moves the organization to Pay As You Go and bills the whole month.
+The backend must be one long-running process with a disk. It keeps a WebSocket open, so serverless hosting does not work.
 
-## 1. Before the first deploy
-1. Pick two free app names and a region. Edit `app`, `primary_region` and every URL in `deploy/fly.backend.toml` and `deploy/fly.web.toml`.
-2. Check locally: `npm run typecheck && npm test && (cd web && npm ci && npm run ci && npm audit)`
-3. Commit, so that each release maps to a commit.
-4. Install flyctl and sign up:
+Sections 1 and 2 describe how the live server is set up. They have not been re-run from scratch on a second machine. In the commands, `HOST` is the server's public name and `KEY` is your SSH key file.
 
-```sh
-curl -L https://fly.io/install.sh | sh   # then add it to PATH as the installer says
-fly auth signup                          # or: fly auth login
+## 1. AWS
+
+- An Elastic IP, so the address survives a stop and start.
+- Security group: inbound 80 and 443 from anywhere, 22 from your own IP only.
+- Port 8787 must stay closed. The app listens on all interfaces, so the security group is what keeps it private.
+- Without your own domain, a name such as `52-64-81-219.sslip.io` (a third-party DNS service) resolves to the IP and lets Caddy get a certificate.
+
+## 2. Server setup
+
+### Node and Caddy
+
+- Node 24: unpack the official Linux x64 archive from https://nodejs.org/dist/ into `/opt`, check it against `SHASUMS256.txt`, and link it as `/opt/node`.
+- Caddy: install the official binary from https://github.com/caddyserver/caddy/releases as `/usr/bin/caddy`, check its checksum, and run it under systemd as a `caddy` user.
+
+`/etc/caddy/Caddyfile`:
+
+```
+HOST {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+	}
+	reverse_proxy 127.0.0.1:8787
+}
 ```
 
-Add a card in the dashboard and set a spend alert on the Billing page.
+### Settings
 
-## 2. Backend
+Create the service user (`sudo useradd --system namesake`) and `/etc/namesake`.
 
-```sh
-API=namesake-api     # your names
-WEB=namesake-web
-REGION=iad              # same as primary_region
+`/etc/namesake/namesake.env`:
 
-fly apps create $API
-fly apps create $WEB
-fly volumes create namesake_data -a $API -r $REGION -s 1 --snapshot-retention 30
-
-# Secrets go from .env to Fly without being printed.
-grep -E '^(COINGECKO_API_KEY|SOLANA_RPC_URL)=.' .env | fly secrets import -a $API --stage
-fly secrets list -a $API      # names and digests only
-
-fly deploy . --config deploy/fly.backend.toml --dockerfile "$PWD/deploy/Dockerfile.backend" \
-  --ignorefile "$PWD/deploy/backend.dockerignore" --ha=false
+```
+SOLANA_CLUSTER=devnet
+PORT=8787
+TRUST_PROXY_HOPS=1
+WEB_ORIGIN=https://your-app.vercel.app
 ```
 
-`SOLANA_RPC_URL` in `.env` must belong to the cluster being deployed. If it does not, set the right one with `fly secrets set` or leave it out.
+`/etc/namesake/secret.env`, owned by root with mode 600, holds one line: `COINGECKO_API_KEY=...`. Type it on the server. Never commit it.
 
-Keep exactly one backend Machine (`--ha=false` every time): a second one would have its own database and listener.
+`WEB_ORIGIN` must equal the web app's origin exactly, with no trailing slash. It is used for CORS and is part of the signed profile message.
 
-The first start creates an empty database. Local `namesake.db` is not uploaded.
+### Service
 
-## 3. Web
+`/etc/systemd/system/namesake.service`:
 
-```sh
-fly deploy web --config ../deploy/fly.web.toml --dockerfile "$PWD/deploy/Dockerfile.web" \
-  --ignorefile "$PWD/deploy/web.dockerignore" --ha=false
+```ini
+[Unit]
+Description=Namesake backend
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=namesake
+Group=namesake
+# The app opens ./namesake.db, so the working directory is the data directory.
+WorkingDirectory=/var/lib/namesake
+StateDirectory=namesake
+StateDirectoryMode=0750
+EnvironmentFile=/etc/namesake/namesake.env
+EnvironmentFile=/etc/namesake/secret.env
+ExecStart=/opt/node/bin/node /opt/namesake/current/src/main.ts
+Restart=always
+RestartSec=10
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictSUIDSGID=true
+LockPersonality=true
+IPAddressDeny=169.254.169.254
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-## 4. Verify
+Deploy a release (section 3), then `sudo systemctl enable --now namesake caddy`. The running service uses CoinGecko credits continuously.
+
+## 3. Deploy or update the backend
+
+From the repo on your machine (Git Bash or any POSIX shell). Only committed files are sent.
 
 ```sh
-curl -fsS https://$API.fly.dev/api/health          # {"cluster":"devnet"}
-curl -sSI http://$API.fly.dev/api/health           # redirect to https
-curl -sSI -H "Origin: https://$WEB.fly.dev" https://$API.fly.dev/api/health | grep -i access-control-allow-origin
-curl -sSI https://$WEB.fly.dev/                    # 200, HSTS, X-Frame-Options
-curl -sS  https://$WEB.fly.dev/actions.json
-curl -sSi https://$WEB.fly.dev/api/actions/mint/So11111111111111111111111111111111111111112
-#   check x-blockchain-ids, and that "icon" starts with your web URL
-fly status -a $API && fly checks list -a $API
-fly logs -a $API          # "Listening on port 8787 (...)", then "N events seen" with N rising
+S="ssh -i KEY ec2-user@HOST"
+SHA=$(git rev-parse --short HEAD)
+D=/opt/namesake/releases/$SHA
+
+git -c core.autocrlf=false archive HEAD | $S "sudo install -d -o ec2-user $D && tar -x -C $D"
+$S "cd $D && export PATH=/opt/node/bin:\$PATH && npm ci && npm run typecheck && npm test \
+  && sudo chown -R root:root $D && sudo ln -sfn $D /opt/namesake/current && sudo systemctl restart namesake"
 ```
 
-`/api/health` does not show whether the CoinGecko stream is alive; only the logs do.
+The service switches to the new release only if the typecheck and tests pass. A restart causes a short gap; tokens launched during it are missed.
 
-### Proxy hop count (do not skip)
-Each request below sends a different forged address. These are invalid writes and store nothing.
+## 4. Web app on Vercel
+
+Import the repository with **Root Directory** `web`, then set:
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | `https://HOST` |
+| `NEXT_PUBLIC_SOLANA_CLUSTER` | `devnet`, the same as the backend |
+| `NEXT_PUBLIC_SITE_URL` | the web app's origin, the same as `WEB_ORIGIN` |
+| `NEXT_PUBLIC_SOLANA_RPC_URL` | optional; the value is visible to everyone |
+
+These are built into the app, so redeploy after changing one. The CoinGecko key does not belong on Vercel.
+
+## 5. Check it
+
+```sh
+curl -fsS https://HOST/api/health                  # {"cluster":"devnet"}
+curl -sSI http://HOST/api/health                   # redirects to https
+curl -sSI -H "Origin: https://your-app.vercel.app" https://HOST/api/health | grep -i access-control-allow-origin
+curl -m 6 http://HOST:8787/api/health              # must fail: port closed
+$S "sudo journalctl -u namesake -n 20 --no-pager"  # "Subscription successful", then "N events seen" rising
+```
+
+`/api/health` does not show whether the token stream is alive; only the logs do.
+
+Proxy hop check. These are invalid writes and store nothing:
 
 ```sh
 for i in $(seq 1 12); do
-  curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "X-Forwarded-For: 203.0.113.$i" \
-    https://$API.fly.dev/api/creators/x
+  curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "X-Forwarded-For: 203.0.113.$i" https://HOST/api/creators/x
 done
 ```
 
-- Expected: ten `400`, then `429`.
-- Never `429`: forged addresses are trusted. `TRUST_PROXY_HOPS` is too high.
-- Then at once send one such request from another network (phone data). It must return `400`. A `429` means all users share one bucket: `TRUST_PROXY_HOPS` is too low.
+Expect ten `400`, then `429`. If `429` never appears, forged addresses are trusted and `TRUST_PROXY_HOPS` is too high.
 
-### Browser smoke test
-Connect wallet, register a creator, sign a disown, open `/check` and `/mint/<address>`, reload each page, disconnect.
+## 6. Operations
 
-Then restart the backend (`fly apps restart $API`) and confirm the creator is still there.
+Run these on the server.
 
-## 5. Mainnet launch (11 Dec)
+| Task | Command |
+|---|---|
+| Logs | `sudo journalctl -u namesake -f` and `sudo journalctl -u caddy -f` |
+| Restart | `sudo systemctl restart namesake` |
+| Stop the backend and CoinGecko usage | `sudo systemctl disable --now namesake` |
+| Back up the database | `sudo -u namesake /opt/node/bin/node /opt/namesake/current/deploy/backup.mjs /var/lib/namesake/namesake.db` |
 
-Do not reuse the devnet database: creator profiles, including verified flags, are not separated by cluster.
-Create new production apps (new names, new volume) with their own copies of the two toml files, and keep devnet apart or stop it.
+The backup is written next to the database. Copy it off the server; there is no automatic backup or uptime alert.
 
-- [ ] `SOLANA_CLUSTER` and `NEXT_PUBLIC_SOLANA_CLUSTER` are both `mainnet-beta`.
-- [ ] `/api/health` returns `mainnet-beta`.
-- [ ] `x-blockchain-ids` on the action route is `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (it follows the web build's cluster).
-- [ ] `WEB_ORIGIN` equals the web origin exactly, no trailing slash. It is also part of the signed profile message.
-- [ ] `NEXT_PUBLIC_SITE_URL` is that same origin; `NEXT_PUBLIC_API_BASE_URL` is the production API.
-- [ ] `NEXT_PUBLIC_SOLANA_RPC_URL` is a provider endpoint. Solana says public RPC is not for production, and it may refuse browser traffic. The value is visible to everyone: use a key restricted to your domain. The websocket URL is derived by replacing `http` with `ws`; check your provider serves both.
-- [ ] Backend `SOLANA_RPC_URL` is a mainnet endpoint, set as a secret if it has a key.
-- [ ] `TRUST_PROXY_HOPS=2` and the hop test above passes. With a CDN or other proxy in front, recount.
-- [ ] The API is reached only through Fly Proxy: `fly.backend.toml` has only `[http_service]`, and `fly ips list -a <api>` shows nothing you did not expect. Apps on your Fly private network can reach port 8787 directly, so put nothing untrusted there.
-- [ ] Exactly one backend Machine and one volume (`fly status`, `fly volumes list`).
-- [ ] CoinGecko plan includes the WebSocket and has enough quota.
-- [ ] A backup was taken, downloaded and opened.
-- [ ] An uptime check watches `/api/health` and the web root, and someone watches the logs.
-- [ ] Custom domain, if any: `fly certs add <domain> -a <web>`, set the DNS records it prints, then update all URLs and redeploy both.
-- [ ] Blink: test the production link in a Blink inspector. Unfurling on X may need registration with the Blink registry (not verified).
+### Roll back
 
-## 6. Backups
-Fly takes daily volume snapshots (kept 30 days here). Fly says not to rely on them alone.
-
-Manual copy, before every backend deploy and daily during launch:
+Back up first, then point `current` at an earlier release:
 
 ```sh
-fly ssh console -a $API -C "node /app/backup.mjs"     # prints /data/namesake-backup-<time>.db
-fly ssh sftp get /data/namesake-backup-<time>.db ./namesake-backup-<time>.db -a $API
+ls /opt/namesake/releases
+sudo ln -sfn /opt/namesake/releases/<old> /opt/namesake/current && sudo systemctl restart namesake
 ```
 
-`*.db` is git-ignored. Copies stay on the volume until you remove them.
+This does not undo database changes.
 
-Snapshot on demand: `fly volumes list -a $API`, then `fly volumes snapshots create <volume id>`.
+### Verify a creator
 
-## 7. Rollback
-
-Before each deploy, note the running image: `fly releases -a <app> --image`.
+Only after seeing their wallet address posted from their X account:
 
 ```sh
-# Backend
-fly deploy --image <previous image ref> --config deploy/fly.backend.toml --ha=false
-# Web (the old image keeps its old NEXT_PUBLIC_* values)
-fly deploy --image <previous image ref> --config deploy/fly.web.toml --ha=false
+sudo -u namesake sh -c 'cd /var/lib/namesake && /opt/node/bin/node /opt/namesake/current/src/verify-handle.ts <wallet> <handle> <name>'
 ```
 
-- Rollback does not undo `fly.toml` env or secrets. Restore those from git first.
-- Old images can be pruned from Fly's registry. The fallback is to check out the previous commit and deploy again.
-- Rollback does not touch data. To restore data: `fly volumes snapshots list <volume id>`, then
-  `fly volumes create namesake_data --snapshot-id <snapshot id> -s 1 -r <region> -a <api>`.
-  The backend must then be moved to that volume (stop and destroy the old Machine, deploy again). This is destructive: keep the old volume, and check which volume got attached before removing anything.
-- A deploy of the single backend Machine causes a short outage; tokens launched during it are missed.
+## 7. Moving to mainnet
 
-## Verifying a creator in production
-
-```sh
-fly ssh console -a $API
-cd /data && node /app/src/verify-handle.ts <wallet> <handle> <name>
-```
+- Start with an empty database. Creator profiles, including verified flags, are not separated by network.
+- Set `SOLANA_CLUSTER` and `NEXT_PUBLIC_SOLANA_CLUSTER` to `mainnet-beta`.
+- Set `SOLANA_RPC_URL` (backend) and `NEXT_PUBLIC_SOLANA_RPC_URL` (web) to a mainnet RPC provider. Public mainnet RPC is not meant for production.
+- Redeploy both and repeat section 5. `/api/health` must report `mainnet-beta`.

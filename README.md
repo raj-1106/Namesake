@@ -10,6 +10,7 @@ Someone just launched a token using your name. Namesake tells you, and lets you
 say publicly, onchain, that it isn't yours.
 
 [![Live app](https://img.shields.io/badge/app-live-d97706.svg)](https://whosknocking.vercel.app)
+[![License: MIT](https://img.shields.io/badge/license-MIT-d97706.svg)](LICENSE)
 [![Solana](https://img.shields.io/badge/Solana-devnet-1c1917.svg)](#how-solana-is-used)
 [![Node](https://img.shields.io/badge/Node-24%2B-1c1917.svg)](https://nodejs.org)
 [![Next.js](https://img.shields.io/badge/Next.js-16-1c1917.svg)](https://nextjs.org)
@@ -186,6 +187,10 @@ A verified profile is locked against further changes.
 
 ## Documentation
 
-- [Deployment guide](deploy/DEPLOY.md): written for Fly.io. The live backend runs on EC2 with systemd and Caddy instead.
+- [Deployment guide](deploy/DEPLOY.md): EC2 with systemd and Caddy, plus Vercel
 - [Backend environment variables](.env.example)
 - [Web environment variables](web/.env.example)
+
+## License
+
+[MIT](LICENSE)
