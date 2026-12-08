@@ -48,48 +48,66 @@
   --sidebar-ring: #b45309;
   --shadow-dust:
     0 1px 2px rgb(28 25 23 / 0.06), 0 6px 16px -8px rgb(28 25 23 / 0.12);
+  --success: #115e59;
+  --success-surface: #e6f0ed;
+  --success-border: #4d8b84;
+  --press-edge: #92400e; /* under amber buttons */
+  --press-edge-quiet: #d6cfc4; /* under outline buttons */
+  --sky: #f3e3cc;
+  --sun: #e9a23b;
+  --dune-far: #ead7bb;
+  --dune-near: #dfc39b;
 }
 
 .dark {
-  --background: #171412;
-  --foreground: #f5f5f4;
+  --background: #1a110c;
+  --foreground: #fbeee0;
   --primary: #f59e0b;
   --primary-foreground: #1c1917;
   --primary-hover: #d97706;
   --primary-hover-foreground: #1c1917;
-  --primary-text: #f59e0b;
-  --muted: #292524;
-  --muted-foreground: #a8a29e;
-  --muted-text: #a8a29e;
-  --card: #1c1917;
-  --card-foreground: #f5f5f4;
-  --popover: #1c1917;
-  --popover-foreground: #f5f5f4;
-  --border: #3a3430;
-  --border-low: #292524;
-  --input: #78716c;
-  --accent: #292524;
-  --accent-foreground: #f5f5f4;
-  --cream: #292524;
+  --primary-text: #fbab3c;
+  --muted: #34251a;
+  --muted-foreground: #cdb6a1;
+  --muted-text: #cdb6a1;
+  --card: #261a12;
+  --card-foreground: #fbeee0;
+  --popover: #261a12;
+  --popover-foreground: #fbeee0;
+  --border: #4d3727;
+  --border-low: #34251a;
+  --input: #9a8069;
+  --accent: #34251a;
+  --accent-foreground: #fbeee0;
+  --cream: #34251a;
   --destructive: #fca5a5;
   --destructive-foreground: #fca5a5;
-  --ring: #f59e0b;
-  --secondary: #292524;
-  --secondary-foreground: #f5f5f4;
+  --ring: #fbbf24;
+  --secondary: #34251a;
+  --secondary-foreground: #fbeee0;
   --chart-1: #f5f5f4;
   --chart-2: #a8a29e;
   --chart-3: #78716c;
   --chart-4: #57534e;
-  --chart-5: #3a3430;
-  --sidebar: #1c1917;
-  --sidebar-foreground: #f5f5f4;
+  --chart-5: #4d3727;
+  --sidebar: #261a12;
+  --sidebar-foreground: #fbeee0;
   --sidebar-primary: #f59e0b;
   --sidebar-primary-foreground: #1c1917;
-  --sidebar-accent: #292524;
-  --sidebar-accent-foreground: #f5f5f4;
-  --sidebar-border: #3a3430;
-  --sidebar-ring: #f59e0b;
+  --sidebar-accent: #34251a;
+  --sidebar-accent-foreground: #fbeee0;
+  --sidebar-border: #4d3727;
+  --sidebar-ring: #fbbf24;
   --shadow-dust: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 16px -8px rgb(0 0 0 / 0.6);
+  --success: #8fcfc5;
+  --success-surface: #122825;
+  --success-border: #4d8b84;
+  --press-edge: #92400e;
+  --press-edge-quiet: #0d0805;
+  --sky: #3d2012;
+  --sun: #f08a24;
+  --dune-far: #5a2f17;
+  --dune-near: #2e1b10;
 }
 
 @theme inline {
@@ -118,6 +136,9 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-success-border: var(--success-border);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --font-sans: var(--font-sans);
@@ -125,9 +146,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-heading:
-    "Bahnschrift", "Avenir Next Condensed", "Roboto Condensed",
-    sans-serif-condensed, "Arial Narrow", var(--font-inter), sans-serif;
+  --font-heading: var(--font-barlow), var(--font-inter), system-ui, sans-serif;
   --shadow-sm: var(--shadow-dust);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -148,6 +167,15 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Uppercase: static headings only, never creator or coin names. */
+@utility poster {
+  @apply font-heading;
+  font-weight: 800;
+  text-transform: uppercase;
+  line-height: 0.95;
+  letter-spacing: 0.005em;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -160,11 +188,10 @@
 
   h1,
   h2 {
-    /* var(--font-heading) fails at :root, where --font-inter is not set. */
     @apply font-heading;
-    font-stretch: 87.5%;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.005em;
     font-weight: 700;
+    text-wrap: balance;
   }
 }
 

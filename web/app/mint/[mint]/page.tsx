@@ -23,12 +23,20 @@ import {
 } from "../../lib/namesake";
 
 const NEUTRAL =
-  "border-2 border-dashed border-zinc-500 bg-zinc-100 text-zinc-950 dark:bg-zinc-900 dark:text-zinc-50";
+  "border-2 border-dashed border-stone-500 bg-stone-100 text-stone-950 dark:bg-stone-900 dark:text-stone-50";
 
 const OUTLINE_LINK = cn(
   buttonVariants({ variant: "outline" }),
-  "h-11 w-full sm:w-auto sm:px-4"
+  "h-12 w-full sm:w-auto sm:px-4"
 );
+
+// "Who disowned it" chain: wallet, name, identity.
+const NODE = "relative pb-6 pl-8 last:pb-0";
+const DOT = "absolute left-0 top-1 size-4 rounded-full";
+const CONNECTOR = "absolute left-[7px] top-6 w-0.5";
+const BROKEN = "border-amber-600 dark:border-amber-400";
+const SLASH =
+  "absolute left-0 h-0.5 w-4 -rotate-[20deg] bg-amber-600 dark:bg-amber-400";
 
 export default async function MintPage({
   params,
@@ -42,7 +50,7 @@ export default async function MintPage({
   if (!isAddress(mint)) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
-        <h1 className="text-2xl font-bold">Check a coin</h1>
+        <h1 className="poster text-4xl sm:text-5xl">Check a coin</h1>
         <Alert>
           <TriangleAlert aria-hidden />
           <AlertTitle>Not a coin address</AlertTitle>
@@ -102,14 +110,14 @@ export default async function MintPage({
   const hasDisown = disowns.length > 0;
 
   return (
-    <div className="mx-auto grid max-w-3xl gap-4 md:grid-cols-2">
+    <div className="mx-auto grid max-w-3xl gap-5 md:grid-cols-2">
       <div className="min-w-0 md:col-span-2">
         <Verdict report={report} sample={sample} />
       </div>
       {hasDisown && (
-        <Card className="min-w-0">
+        <Card className="min-w-0 shadow-sm [--card-spacing:--spacing(5)]">
           <CardHeader>
-            <h2 className="text-base font-medium">Who disowned it</h2>
+            <h2 className="poster text-2xl">Who disowned it</h2>
           </CardHeader>
           <CardContent className="divide-y">
             {disowns.map((disown) => (
@@ -118,9 +126,14 @@ export default async function MintPage({
           </CardContent>
         </Card>
       )}
-      <Card className={cn("min-w-0", !hasDisown && "md:col-span-2")}>
+      <Card
+        className={cn(
+          "min-w-0 shadow-sm [--card-spacing:--spacing(5)]",
+          !hasDisown && "md:col-span-2"
+        )}
+      >
         <CardHeader>
-          <h2 className="text-base font-medium">Coin facts</h2>
+          <h2 className="poster text-2xl">Coin facts</h2>
         </CardHeader>
         <CardContent className="space-y-2">
           <EnrichmentFacts enrichment={report.enrichment} />
@@ -131,9 +144,9 @@ export default async function MintPage({
           </div>
         </CardContent>
       </Card>
-      <Card className="min-w-0 md:col-span-2">
+      <Card className="min-w-0 shadow-sm [--card-spacing:--spacing(5)] md:col-span-2">
         <CardHeader>
-          <h2 className="text-base font-medium">Coin address</h2>
+          <h2 className="poster text-2xl">Coin address</h2>
         </CardHeader>
         <CardContent className="space-y-2">
           <Address value={mint} label="coin address" />
@@ -165,6 +178,8 @@ function Panel({
   title,
   coin,
   sample,
+  flag,
+  footer,
   children,
 }: {
   className: string;
@@ -172,17 +187,29 @@ function Panel({
   title: string;
   coin?: string;
   sample?: boolean;
+  flag?: React.ReactNode;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("space-y-3 rounded-xl p-4 sm:p-6", className)}>
+    <section
+      className={cn("space-y-4 rounded-xl p-5 shadow-sm sm:p-8", className)}
+    >
       {sample && <SampleBadge />}
-      {coin && <p className="break-words text-sm font-medium">{coin}</p>}
+      {coin && <p className="break-words font-mono text-sm">{coin}</p>}
+      {flag && <div>{flag}</div>}
       <div className="flex items-start gap-3">
-        <Icon aria-hidden className="size-8 shrink-0" />
-        <h1 className="min-w-0 break-words text-2xl font-bold">{title}</h1>
+        <Icon aria-hidden className="size-9 shrink-0" />
+        <h1 className="min-w-0 break-words text-4xl font-extrabold leading-[1] sm:text-5xl">
+          {title}
+        </h1>
       </div>
       <p className="break-words text-base">{children}</p>
+      {footer && (
+        <p className="border-t border-current/30 pt-3 font-semibold">
+          {footer}
+        </p>
+      )}
     </section>
   );
 }
@@ -218,6 +245,10 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
         sample={sample}
         className="border-2 border-amber-600 bg-amber-50 text-amber-950 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-50"
         icon={CircleHelp}
+        flag={
+          <UnverifiedBadge className="h-8 px-3 text-sm font-semibold uppercase tracking-wider" />
+        }
+        footer="Namesake does not tell you whether a coin is safe."
         title={
           creator
             ? `Unconfirmed claim: "not ${creator.name}'s coin"`
@@ -250,27 +281,76 @@ function DisownEntry({ disown }: { disown: Disown }) {
   const { creator, wallet, blockTime, signature } = disown;
   const verified = creator?.handleVerified === true;
   return (
-    <div className="space-y-2 py-3 first:pt-0 last:pb-0">
-      <dl className="space-y-2">
-        <Row label="Name">{creator?.name ?? "Not given"}</Row>
-        {creator && <Row label="X handle">@{creator.xHandle}</Row>}
-        <Row label="Identity">
-          {verified ? "Wallet linked to X by our team" : <UnverifiedBadge />}
-        </Row>
-        <Row label="Signed by wallet">
-          <Address value={wallet} label="wallet address" />
-        </Row>
-        <Row label="When">
-          <time dateTime={new Date(blockTime * 1000).toISOString()}>
-            {relativeTime(blockTime)} · {utcTime(blockTime)}
-          </time>
-        </Row>
-      </dl>
-      <div>
-        <TxLink signature={signature} />
-        <Glossary term="transaction" />
-      </div>
-      {!verified && <p>Anyone can sign with any wallet and type any name.</p>}
+    <div className="space-y-3 py-3 first:pt-0 last:pb-0">
+      <ol>
+        <li className={NODE}>
+          <span aria-hidden className={cn(DOT, "bg-foreground")} />
+          <span aria-hidden className={cn(CONNECTOR, "bottom-0 bg-input")} />
+          <dl className="space-y-2">
+            <Row label="Signed by wallet">
+              <Address value={wallet} label="wallet address" />
+            </Row>
+            <Row label="When">
+              <time dateTime={new Date(blockTime * 1000).toISOString()}>
+                {relativeTime(blockTime)} · {utcTime(blockTime)}
+              </time>
+            </Row>
+          </dl>
+          <div className="mt-2">
+            <TxLink signature={signature} />
+            <Glossary term="transaction" />
+          </div>
+        </li>
+        <li className={NODE}>
+          <span aria-hidden className={cn(DOT, "bg-foreground")} />
+          {verified ? (
+            <span aria-hidden className={cn(CONNECTOR, "bottom-0 bg-input")} />
+          ) : (
+            // The chain breaks here: nothing ties the name to a real identity.
+            <>
+              <span
+                aria-hidden
+                className={cn(
+                  CONNECTOR,
+                  "bottom-5 w-0 border-l-2 border-dashed",
+                  BROKEN
+                )}
+              />
+              <span aria-hidden className={cn(SLASH, "bottom-3")} />
+              <span aria-hidden className={cn(SLASH, "bottom-1.5")} />
+            </>
+          )}
+          <dl className="space-y-2">
+            <Row label="Name">{creator?.name ?? "Not given"}</Row>
+            {creator && <Row label="X handle">@{creator.xHandle}</Row>}
+          </dl>
+        </li>
+        <li className={NODE}>
+          <span
+            aria-hidden
+            className={cn(
+              DOT,
+              verified
+                ? "bg-foreground"
+                : cn("border-2 border-dashed bg-card", BROKEN)
+            )}
+          />
+          <dl>
+            <Row label="Identity">
+              {verified ? (
+                "Wallet linked to X by our team"
+              ) : (
+                <UnverifiedBadge />
+              )}
+            </Row>
+          </dl>
+        </li>
+      </ol>
+      {!verified && (
+        <p className="rounded-lg bg-muted p-3">
+          Anyone can sign with any wallet and type any name.
+        </p>
+      )}
     </div>
   );
 }

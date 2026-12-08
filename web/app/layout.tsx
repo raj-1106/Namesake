@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Inter } from "next/font/google";
+import { Barlow_Semi_Condensed, Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./components/providers";
 import { AppHeader } from "./components/app-header";
@@ -8,6 +8,13 @@ import { SampleBanner } from "./components/namesake/sample-banner";
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
+  display: "swap",
+});
+
+const heading = Barlow_Semi_Condensed({
+  variable: "--font-barlow",
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
   display: "swap",
 });
 
@@ -33,8 +40,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${geistMono.variable} antialiased`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${inter.variable} ${heading.variable} ${geistMono.variable}`}
+    >
+      <body className="antialiased">
         <Providers>
           <div className="grain min-h-screen bg-background text-foreground">
             <a
@@ -45,7 +56,7 @@ export default function RootLayout({
             </a>
             <AppHeader />
             <SampleBanner />
-            <main id="main" tabIndex={-1} className="px-4 py-8">
+            <main id="main" tabIndex={-1} className="px-4 py-8 sm:py-12">
               {children}
             </main>
           </div>

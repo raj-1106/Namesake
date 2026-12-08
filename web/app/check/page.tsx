@@ -1,15 +1,7 @@
-"use client";
-
-import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { isAddress } from "@solana/kit";
-import { LoaderCircle, Search, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent } from "@/components/ui/card";
+import { CheckForm } from "../components/namesake/check-form";
 import { sampleMode } from "../lib/cluster";
-import { INVALID_MINT_MESSAGE } from "../lib/copy";
 import { SAMPLE_MINTS } from "../lib/namesake";
 
 const SAMPLE_LINKS = [
@@ -19,74 +11,16 @@ const SAMPLE_LINKS = [
 ] as const;
 
 export default function CheckPage() {
-  const router = useRouter();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [value, setValue] = useState("");
-  const [error, setError] = useState("");
-  const [isPending, startTransition] = useTransition();
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const mint = value.trim();
-    const problem = !mint
-      ? "Paste a coin address first."
-      : isAddress(mint)
-        ? ""
-        : INVALID_MINT_MESSAGE;
-    setError(problem);
-    if (problem) {
-      inputRef.current?.focus();
-      return;
-    }
-    startTransition(() => router.push(`/mint/${mint}`));
-  }
-
   return (
-    <div className="mx-auto max-w-xl space-y-6">
-      <h1 className="text-2xl font-bold">Check a coin</h1>
-      <form onSubmit={submit} noValidate className="space-y-2">
-        <Label htmlFor="mint">Paste a coin address</Label>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Input
-            ref={inputRef}
-            id="mint"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="Paste address here"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-invalid={error !== ""}
-            aria-describedby={error ? "mint-error" : undefined}
-            className="h-14 font-mono md:text-base"
-          />
-          <Button
-            type="submit"
-            disabled={isPending}
-            className="h-14 px-6 text-base"
-          >
-            {isPending ? (
-              <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
-            ) : (
-              <Search aria-hidden />
-            )}
-            {isPending ? "Checking..." : "Check"}
-          </Button>
-        </div>
-        {error && (
-          <p
-            id="mint-error"
-            role="alert"
-            className="flex gap-2 text-sm text-destructive"
-          >
-            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </p>
-        )}
-      </form>
-      <div className="space-y-1 text-sm">
-        <h2 className="font-medium">Where do I find it?</h2>
+    <div className="mx-auto max-w-xl space-y-8">
+      <h1 className="poster text-5xl sm:text-6xl">Check a coin</h1>
+      <Card className="shadow-sm [--card-spacing:--spacing(5)]">
+        <CardContent>
+          <CheckForm />
+        </CardContent>
+      </Card>
+      <div className="space-y-1 rounded-xl border border-border bg-muted p-5 text-base">
+        <h2 className="poster text-2xl">Where do I find it?</h2>
         <p className="text-muted-foreground">
           On the app or website where you saw the coin, look for “contract
           address”, “CA” or “mint” and tap copy. Don&apos;t type the coin&apos;s
@@ -95,10 +29,10 @@ export default function CheckPage() {
       </div>
       {sampleMode && (
         <div className="text-sm">
-          <h2 className="font-medium">Try a sample coin</h2>
+          <h2 className="poster text-2xl">Try a sample coin</h2>
           <ul>
             {SAMPLE_LINKS.map(([label, mint]) => (
-              <li key={mint}>
+              <li key={mint} className="border-b last:border-0">
                 <Link
                   href={`/mint/${mint}`}
                   className="inline-flex h-11 items-center underline underline-offset-4"

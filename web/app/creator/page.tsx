@@ -10,6 +10,7 @@ import {
 import { ArrowRight, Info, LoaderCircle, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { WalletButton } from "../components/wallet-button";
@@ -126,70 +127,90 @@ export default function CreatorPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
+    <div className="mx-auto max-w-lg space-y-8">
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold">Find coins using your name</h1>
-        <p className="text-muted-foreground">Tell us what to watch for.</p>
-      </div>
-      <form onSubmit={submit} noValidate className="space-y-4">
-        <Field
-          id="name"
-          label="Your name"
-          help="As fans know you."
-          error={errors.name}
-          value={name}
-          onChange={setName}
-          autoComplete="name"
-          maxLength={64}
-        />
-        <Field
-          id="tickers"
-          label="Ticker variants"
-          help="Short coin codes people might use. Separate with commas. $ is optional."
-          error={errors.tickers}
-          value={tickers}
-          onChange={setTickers}
-          placeholder="MQUELL, $MIRA"
-          autoCapitalize="characters"
-        />
-        <Field
-          id="handle"
-          label="X handle"
-          help="@ is optional."
-          error={errors.handle}
-          value={handle}
-          onChange={setHandle}
-          placeholder="mira_sample"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-        <Alert role="note">
-          <Info aria-hidden />
-          <AlertTitle>How you get verified</AlertTitle>
-          <AlertDescription className="break-words">
-            Signing proves you control a wallet, not who you are. Post your
-            wallet address from @{parseHandle(handle) ?? "yourhandle"} and
-            we&apos;ll mark you verified by hand. That post is public and links
-            the wallet to you, so consider a wallet used only for this.
-          </AlertDescription>
-        </Alert>
-        <WalletButton className="w-full" />
-        {errors.wallet && !connected && <FormError>{errors.wallet}</FormError>}
-        {errors.form && <FormError>{errors.form}</FormError>}
-        <p className="text-sm text-muted-foreground">
-          {sampleMode
-            ? "Simulated signature (sample)"
-            : "Your wallet will ask you to sign a message. It proves you control this wallet. It is not a transaction and costs nothing."}
+        <h1 className="poster text-4xl sm:text-6xl">
+          Find coins using your name
+        </h1>
+        <p className="text-base text-muted-foreground sm:text-lg">
+          Tell us what to watch for.
         </p>
-        <Button type="submit" disabled={isPending} className="h-12 w-full">
-          Show matches
-          {isPending ? (
-            <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
-          ) : (
-            <ArrowRight aria-hidden />
-          )}
-        </Button>
-      </form>
+      </div>
+      <Card className="overflow-visible shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(7)]">
+        <CardContent>
+          <form onSubmit={submit} noValidate className="space-y-6">
+            <Field
+              id="name"
+              label="Your name"
+              help="As fans know you."
+              error={errors.name}
+              value={name}
+              onChange={setName}
+              autoComplete="name"
+              maxLength={64}
+            />
+            <Field
+              id="tickers"
+              label="Ticker variants"
+              help="Short coin codes people might use. Separate with commas. $ is optional."
+              error={errors.tickers}
+              value={tickers}
+              onChange={setTickers}
+              placeholder="MQUELL, $MIRA"
+              autoCapitalize="characters"
+            />
+            <Field
+              id="handle"
+              label="X handle"
+              help="@ is optional."
+              error={errors.handle}
+              value={handle}
+              onChange={setHandle}
+              placeholder="mira_sample"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            <Alert role="note" className="bg-muted p-4">
+              <Info aria-hidden />
+              <AlertTitle>How you get verified</AlertTitle>
+              <AlertDescription className="break-words">
+                Signing proves you control a wallet, not who you are. Post your
+                wallet address from @{parseHandle(handle) ?? "yourhandle"} and
+                we&apos;ll mark you verified by hand. That post is public and
+                links the wallet to you, so consider a wallet used only for
+                this.
+              </AlertDescription>
+            </Alert>
+            <div className="space-y-4 border-t pt-6">
+              <WalletButton className="w-full" />
+              {errors.wallet && !connected && (
+                <FormError>{errors.wallet}</FormError>
+              )}
+              {errors.form && <FormError>{errors.form}</FormError>}
+              <p className="text-sm text-muted-foreground">
+                {sampleMode
+                  ? "Simulated signature (sample)"
+                  : "Your wallet will ask you to sign a message. It proves you control this wallet. It is not a transaction and costs nothing."}
+              </p>
+              <Button
+                type="submit"
+                disabled={isPending}
+                className="h-14 w-full text-base"
+              >
+                Show matches
+                {isPending ? (
+                  <LoaderCircle
+                    aria-hidden
+                    className="motion-safe:animate-spin"
+                  />
+                ) : (
+                  <ArrowRight aria-hidden />
+                )}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -216,7 +237,7 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error != null}
         aria-describedby={error ? `${id}-help ${id}-error` : `${id}-help`}
-        className="h-11 md:text-base"
+        className="h-12 bg-background md:text-base"
         {...props}
       />
       <p id={`${id}-help`} className="text-sm text-muted-foreground">

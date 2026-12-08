@@ -13,11 +13,11 @@ const NAV = [
 export function AppHeader() {
   const pathname = usePathname();
   return (
-    <header className="border-b">
+    <header className="border-b bg-card">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 px-4 py-2">
         <Link
           href="/"
-          className="inline-flex h-11 items-center gap-2 font-heading text-lg font-bold"
+          className="inline-flex h-11 items-center gap-2 font-heading text-xl font-bold uppercase tracking-[0.06em]"
         >
           <Image src="/logo.svg" alt="" width={32} height={32} />
           Namesake

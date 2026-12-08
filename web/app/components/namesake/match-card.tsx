@@ -17,7 +17,7 @@ import { EnrichmentFacts } from "./enrichment-facts";
 import { SampleBadge } from "./sample-banner";
 
 const EVENTS = {
-  launchpad_new: { label: "New launchpad token", icon: Rocket },
+  launchpad_new: { label: "New launchpad coin", icon: Rocket },
   launchpad_graduated: { label: "Graduated", icon: ArrowUpRight },
   dex_new: { label: "New DEX pool", icon: Droplets },
 };
@@ -38,9 +38,9 @@ export function MatchCard({
   const disown = matches.find((m) => m.disown)?.disown ?? null;
 
   return (
-    <Card className="min-w-0">
+    <Card className="min-w-0 shadow-sm [--card-spacing:--spacing(5)]">
       <CardHeader>
-        <h2 className="break-words text-base font-medium">
+        <h2 className="break-words text-2xl font-extrabold">
           {match.name ?? "Unnamed coin"}
           {match.symbol && (
             <span className="text-muted-foreground"> ${match.symbol}</span>

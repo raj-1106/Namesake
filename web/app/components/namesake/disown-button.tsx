@@ -12,6 +12,7 @@ import {
 } from "@solana/kit";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
 import { Ban, LoaderCircle, Wallet } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useAppClient } from "../../lib/client-provider";
 import { cluster, sampleMode } from "../../lib/cluster";
@@ -172,13 +173,34 @@ export function DisownButton({
 
   return (
     <div className="w-full min-w-0 space-y-3">
-      <div role="status" className="space-y-2">
+      <div
+        role="status"
+        className={cn(
+          "space-y-2",
+          state.step === "recorded" &&
+            "rounded-xl border-2 border-success-border bg-success-surface p-4"
+        )}
+      >
         {recorded && (
-          <p className="flex flex-wrap items-center gap-2 font-medium">
-            <Ban aria-hidden className="size-4" />
-            {state.step !== "recorded"
-              ? "Disowned -"
-              : !sampleMode && "Said. Disowned."}
+          <p
+            className={cn(
+              "flex flex-wrap items-center gap-2",
+              state.step === "recorded"
+                ? "font-heading text-2xl font-extrabold text-success"
+                : "gap-x-1.5 rounded-lg border border-border bg-card px-3 py-1 font-medium"
+            )}
+          >
+            <Ban
+              aria-hidden
+              className={state.step === "recorded" ? "size-5" : "size-4"}
+            />
+            {state.step !== "recorded" ? (
+              <>
+                Disowned <span aria-hidden>·</span>
+              </>
+            ) : (
+              !sampleMode && "Said. Disowned."
+            )}
             {state.step === "recorded" && sampleMode && (
               <span className="min-w-0 flex-1">
                 Said. Disowned. (Simulated: nothing was signed or sent.)
@@ -210,7 +232,7 @@ export function DisownButton({
       </div>
 
       {unverified && (
-        <div className="space-y-2">
+        <div className="space-y-2 rounded-lg border border-border bg-card p-4">
           <UnverifiedBadge />
           <p className="break-words">
             Post your wallet address from @{creator.xHandle} to get verified.
@@ -221,12 +243,11 @@ export function DisownButton({
 
       {!recorded && state.step === "idle" && (
         <div className="space-y-1">
-          <p className="text-sm text-muted-foreground">Say my name</p>
+          <p className="poster text-xl text-foreground">Say my name</p>
           <Button
             ref={idleRef}
             type="button"
-            variant="outline"
-            className="h-11 w-full"
+            className="h-12 w-full text-base"
             onClick={() => setState({ step: "confirm" })}
           >
             <Ban aria-hidden />
@@ -237,16 +258,16 @@ export function DisownButton({
 
       {state.step === "confirm" && (
         <div
-          className="space-y-3"
+          className="space-y-4 rounded-xl border-2 border-foreground/70 bg-card p-4"
           onKeyDown={(e) => {
             if (e.key === "Escape") cancel();
           }}
         >
-          <h3 ref={titleRef} tabIndex={-1} className="text-base font-medium">
+          <h3 ref={titleRef} tabIndex={-1} className="poster text-2xl">
             Say this coin is not yours?
           </h3>
           <p>This exact text will be recorded:</p>
-          <code className="block break-all rounded-md bg-muted p-3 text-sm">
+          <code className="block break-all rounded-md border border-border bg-muted p-3 font-mono text-sm">
             {disownMemo(mint)}
           </code>
           <p>
@@ -276,7 +297,7 @@ export function DisownButton({
             <Button
               type="button"
               variant="destructive"
-              className="h-12 sm:flex-1"
+              className="h-14 bg-foreground text-base font-semibold text-background shadow-[0_3px_0_0_var(--input)] hover:bg-foreground/90 active:shadow-none motion-safe:active:translate-y-[3px] dark:bg-foreground dark:hover:bg-foreground/90 sm:flex-1"
               onClick={signAndRecord}
               disabled={signingOff !== null}
             >
@@ -285,7 +306,7 @@ export function DisownButton({
             <Button
               type="button"
               variant="outline"
-              className="h-12 sm:flex-1"
+              className="h-14 sm:flex-1"
               onClick={cancel}
             >
               Cancel

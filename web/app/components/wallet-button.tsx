@@ -136,7 +136,7 @@ export function WalletButton({ className }: { className?: string }) {
           onClick={() => (isOpen ? close() : open())}
           aria-expanded={isOpen}
           aria-controls={isOpen ? "wallet-options" : undefined}
-          className="min-h-11 w-full cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-xs transition hover:bg-primary-hover hover:text-primary-hover-foreground"
+          className="min-h-11 w-full cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground motion-safe:transition-[translate,box-shadow,background-color] motion-safe:duration-100 hover:bg-primary-hover hover:text-primary-hover-foreground font-semibold shadow-[0_3px_0_0_var(--press-edge)] active:shadow-[0_0_0_0_var(--press-edge)] motion-safe:active:translate-y-[3px]"
         >
           Connect Wallet
         </button>
