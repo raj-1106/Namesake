@@ -1,5 +1,5 @@
 {
-  "name": "web",
+  "name": "namesake-web",
   "scripts": {
     "build": "next build",
     "ci": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm run test",
@@ -11,14 +11,11 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
-  "description": "Next.js, Tailwind, @solana/kit wallet + on-chain actions",
+  "description": "Web app for Namesake: check a coin and disown tokens that use your name",
   "keywords": [
-    "kit",
-    "web",
-    "react",
-    "solana-kit",
-    "tailwind",
-    "typescript"
+    "solana",
+    "coingecko",
+    "blinks"
   ],
   "version": "0.0.0",
   "private": true,
