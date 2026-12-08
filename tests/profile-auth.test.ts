@@ -217,7 +217,9 @@ test('rejects a forged signature for the all-zero wallet', async (t) => {
     nonce = String(i).padStart(16, 'f');
     if (acceptedByNode(new Uint8Array(32), buildProfileMessage({ ...fields, nonce }))) break;
   }
-  assert.ok(acceptedByNode(new Uint8Array(32), buildProfileMessage({ ...fields, nonce })), 'no forgeable nonce');
+  if (!acceptedByNode(new Uint8Array(32), buildProfileMessage({ ...fields, nonce }))) {
+    return t.skip('this Node rejects the forgery itself');
+  }
   const body = { ...profile, nonce, issuedAt: 1000, signature: encodeBase58(forged) };
   assert.deepEqual(await put(wallet, body), [401, 'bad_signature']);
   assert.equal(db.getCreator(wallet), null);
