@@ -2,13 +2,11 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import type { ClusterMoniker } from "../lib/solana-client";
-import { CLUSTERS } from "../lib/solana-client";
 import { getExplorerUrl } from "../lib/explorer";
 import { cluster as envCluster } from "../lib/cluster";
 
 type ClusterContextValue = {
   cluster: ClusterMoniker;
-  setCluster: (cluster: ClusterMoniker) => void;
   getExplorerUrl: (path: string) => string;
 };
 
@@ -20,11 +18,8 @@ const CLUSTER: ClusterMoniker =
 
 const VALUE: ClusterContextValue = {
   cluster: CLUSTER,
-  setCluster: () => {},
   getExplorerUrl: (path) => getExplorerUrl(path, CLUSTER),
 };
-
-export { CLUSTERS };
 
 export function ClusterProvider({ children }: { children: ReactNode }) {
   return (

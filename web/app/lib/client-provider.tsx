@@ -2,22 +2,12 @@
 
 import { useMemo, type ReactNode } from "react";
 import { ClientProvider, useClient } from "@solana/react";
-import {
-  createAppClient,
-  type AppClient,
-  type RpcUrlOverrides,
-} from "./solana-client";
+import { createAppClient, type AppClient } from "./solana-client";
 import { useCluster } from "../components/cluster-context";
 
-export function AppClientProvider({
-  children,
-  urls,
-}: {
-  children: ReactNode;
-  urls?: RpcUrlOverrides;
-}) {
+export function AppClientProvider({ children }: { children: ReactNode }) {
   const { cluster } = useCluster();
-  const client = useMemo(() => createAppClient(cluster, urls), [cluster, urls]);
+  const client = useMemo(() => createAppClient(cluster), [cluster]);
 
   return <ClientProvider client={client}>{children}</ClientProvider>;
 }

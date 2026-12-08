@@ -19,7 +19,7 @@ export default defineConfig({
         // Bundle the Solana packages through Vite so they resolve their
         // browser builds — the wallet plugin's SSR stub disables wallet
         // discovery under Node.
-        inline: [/@solana\/(?!surfpool(?:\/|$))/],
+        inline: [/@solana\//],
       },
     },
     setupFiles: ["./vitest.setup.ts"],
