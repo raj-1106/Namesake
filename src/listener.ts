@@ -36,8 +36,13 @@ export interface ListenOptions {
   setTimeout?: (fn: () => void, ms: number) => unknown;
 }
 
+export interface StreamStatus {
+  subscribed: boolean;
+  lastMessageAt: number | null; // milliseconds; the last frame received while subscribed
+}
+
 /** Streams new Solana tokens until stop() is called, reconnecting with exponential backoff. */
-export function listen(apiKey: string, onEvent: (event: TokenEvent) => void, opts: ListenOptions = {}): { stop: () => void } {
+export function listen(apiKey: string, onEvent: (event: TokenEvent) => void, opts: ListenOptions = {}): { stop: () => void; status: () => StreamStatus } {
   const {
     WebSocketImpl = WebSocket,
     stallMs = STALL_MS,
@@ -49,6 +54,8 @@ export function listen(apiKey: string, onEvent: (event: TokenEvent) => void, opt
   let backoff = 1000;
   let stopped = false;
   let disconnect = () => {};
+  let subscribed = false;
+  let lastMessageAt: number | null = null;
 
   const connect = () => {
     if (stopped) return; // a retry scheduled before stop()
@@ -57,9 +64,12 @@ export function listen(apiKey: string, onEvent: (event: TokenEvent) => void, opt
     const listeners = new AbortController();
     const { signal } = listeners;
     let lastMessage = now();
+    subscribed = false;
+    lastMessageAt = null;
 
     // Runs once per socket: it detaches the listeners and the stall check before scheduling the next one.
     const reconnect = (reason: string) => {
+      subscribed = false;
       listeners.abort();
       cancel(stallCheck);
       console.error(`${reason}, retrying in ${backoff / 1000}s`);
@@ -94,7 +104,9 @@ export function listen(apiKey: string, onEvent: (event: TokenEvent) => void, opt
         return console.error('Unreadable message from stream');
       }
 
+      if (subscribed) lastMessageAt = now();
       if (message.type === 'confirm_subscription') {
+        subscribed = true;
         const filter = { network_ids: ['solana'], action: 'set_filter' };
         socket.send(JSON.stringify({ command: 'message', identifier: IDENTIFIER, data: JSON.stringify(filter) }));
         return;
@@ -110,7 +122,10 @@ export function listen(apiKey: string, onEvent: (event: TokenEvent) => void, opt
     }, { signal });
 
     // 'close' always follows an error, so reconnecting is handled there only.
-    socket.addEventListener('error', () => console.error('Stream error'), { signal });
+    socket.addEventListener('error', () => {
+      subscribed = false;
+      console.error('Stream error');
+    }, { signal });
     socket.addEventListener('close', ({ code }) => reconnect(`Stream closed (${code})`), { signal });
   };
 
@@ -120,5 +135,6 @@ export function listen(apiKey: string, onEvent: (event: TokenEvent) => void, opt
       stopped = true;
       disconnect();
     },
+    status: () => ({ subscribed, lastMessageAt }),
   };
 }

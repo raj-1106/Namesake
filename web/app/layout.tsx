@@ -4,6 +4,7 @@ import "./globals.css";
 import { Providers } from "./components/providers";
 import { AppHeader } from "./components/app-header";
 import { SampleBanner } from "./components/namesake/sample-banner";
+import { SiteFooter } from "./components/namesake/site-footer";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -47,7 +48,7 @@ export default function RootLayout({
     >
       <body className="antialiased">
         <Providers>
-          <div className="grain min-h-screen bg-background text-foreground">
+          <div className="grain flex min-h-screen flex-col bg-background text-foreground">
             <a
               href="#main"
               className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-background focus:px-4 focus:py-3"
@@ -56,9 +57,10 @@ export default function RootLayout({
             </a>
             <AppHeader />
             <SampleBanner />
-            <main id="main" tabIndex={-1} className="px-4 py-8 sm:py-12">
+            <main id="main" tabIndex={-1} className="flex-1 px-4 py-8 sm:py-12">
               {children}
             </main>
+            <SiteFooter />
           </div>
         </Providers>
       </body>

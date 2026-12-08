@@ -124,3 +124,35 @@ test('does not treat a socket waiting to reconnect as stalled, and keeps backing
   advance(1);
   assert.equal(sockets.length, 3);
 });
+
+test('status() reports the subscription and the last frame after it, and resets on reconnect', (t) => {
+  const { sockets, advance, stream } = setup(t);
+  const none = { subscribed: false, lastMessageAt: null };
+  assert.deepEqual(stream.status(), none);
+  advance(10);
+  sockets[0].message({ type: 'welcome' });
+  assert.deepEqual(stream.status(), none);
+  sockets[0].message({ type: 'confirm_subscription' });
+  assert.deepEqual(stream.status(), { subscribed: true, lastMessageAt: null }); // the confirm itself does not count
+  advance(10);
+  sockets[0].message({ type: 'ping' });
+  assert.deepEqual(stream.status(), { subscribed: true, lastMessageAt: 20 });
+  sockets[0].drop();
+  advance(1000); // backoff
+  assert.equal(sockets.length, 2);
+  assert.deepEqual(stream.status(), none);
+});
+
+test('status() drops the subscription as soon as the socket errors, closes or stalls', (t) => {
+  const { sockets, advance, stream } = setup(t);
+  sockets[0].message({ type: 'confirm_subscription' });
+  sockets[0].dispatchEvent(new Event('error'));
+  assert.equal(stream.status().subscribed, false);
+  sockets[0].message({ type: 'confirm_subscription' });
+  sockets[0].drop();
+  assert.equal(stream.status().subscribed, false); // still in the backoff
+  advance(1000);
+  sockets[1].message({ type: 'confirm_subscription' });
+  advance(120); // stalled, no 'close'
+  assert.equal(stream.status().subscribed, false);
+});

@@ -20,11 +20,22 @@ if (cluster !== 'devnet' && cluster !== 'mainnet-beta') {
   process.exit(1);
 }
 
-const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
-if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0) {
-  console.error('TRUST_PROXY_HOPS must be an integer of 0 or more');
-  process.exit(1);
+// An unset or empty variable takes the fallback; anything but a whole number of at least min stops startup.
+function intEnv(name: string, fallback: number, min: number): number {
+  const value = Number(process.env[name] || fallback);
+  if (!Number.isInteger(value) || value < min) {
+    console.error(`${name} must be an integer of ${min} or more`);
+    process.exit(1);
+  }
+  return value;
 }
+
+const trustProxyHops = intEnv('TRUST_PROXY_HOPS', 0, 0);
+// A NaN limit never refuses a call and 0 refuses every one, so each must be at least 1.
+const coingeckoCallsPerMin = intEnv('COINGECKO_CALLS_PER_MIN', 30, 1);
+const coingeckoPublicCallsPerMin = intEnv('COINGECKO_PUBLIC_CALLS_PER_MIN', 15, 1);
+const rpcCallsPerMin = intEnv('RPC_CALLS_PER_MIN', 60, 1);
+const publicLookupsPerIpPerMin = intEnv('PUBLIC_LOOKUPS_PER_IP_PER_MIN', 2, 1);
 
 const port = Number(process.env.PORT || 8787);
 const rpcUrl = rpcUrlFor(cluster, process.env.SOLANA_RPC_URL);
@@ -43,11 +54,8 @@ const enrichment = {
   now,
   inFlight: new Map(),
 };
-const enricher = createEnricher({ ...enrichment, callsPerMin: Number(process.env.COINGECKO_CALLS_PER_MIN || 30) });
-const publicEnricher = createEnricher({
-  ...enrichment,
-  callsPerMin: Number(process.env.COINGECKO_PUBLIC_CALLS_PER_MIN || 15),
-});
+const enricher = createEnricher({ ...enrichment, callsPerMin: coingeckoCallsPerMin });
+const publicEnricher = createEnricher({ ...enrichment, callsPerMin: coingeckoPublicCallsPerMin });
 const watch = createWatchList(process.argv.slice(2));
 for (const creator of db.listCreators()) watch.setCreator(creator);
 let seen = 0;
@@ -81,8 +89,11 @@ const server = createServer({
   webOrigin: trimOrigin(process.env.WEB_ORIGIN || 'http://localhost:3000'),
   onCreatorChange: (creator) => watch.setCreator(creator),
   now,
-  rpcCallsPerMin: Number(process.env.RPC_CALLS_PER_MIN || 60),
+  rpcCallsPerMin,
   trustProxyHops,
+  streamStatus: stream.status,
+  publicLookupsPerIpPerMin,
+  proxyKey: process.env.NAMESAKE_PROXY_KEY || undefined,
 });
 server.listen(port, () => console.log(`Listening on port ${port} (${cluster})`));
 

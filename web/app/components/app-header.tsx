@@ -22,7 +22,10 @@ export function AppHeader() {
           <Image src="/logo.svg" alt="" width={32} height={32} />
           Namesake
         </Link>
-        <nav className="order-last flex w-full gap-4 sm:order-none sm:w-auto">
+        <nav
+          aria-label="Main"
+          className="order-last flex w-full gap-4 sm:order-none sm:w-auto"
+        >
           {NAV.map(({ href, label }) => {
             const exact = pathname === href;
             const within = pathname.startsWith(`${href}/`);

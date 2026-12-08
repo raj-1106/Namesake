@@ -3,8 +3,11 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import { createServer } from '../src/api.ts';
+import type { ServerOptions } from '../src/api.ts';
 import { normalizeTokenInfo } from '../src/coingecko.ts';
+import type { TokenInfoResult } from '../src/coingecko.ts';
 import { openDb } from '../src/db.ts';
 import type { VerifyResult } from '../src/disown.ts';
 import { createEnricher } from '../src/enrich.ts';
@@ -24,11 +27,12 @@ const profile = { name: 'Mira Quell', tickers: ['MIRA'], xHandle: 'mira' };
 
 const db = openDb(':memory:');
 let fetches = 0;
+const infos = new Map<string, TokenInfoResult>(); // mints answered with something other than the fixture
 const enricher = createEnricher({
   db,
-  fetchInfo: async () => {
+  fetchInfo: async (mint) => {
     fetches++;
-    return { status: 'ok', data: normalizeTokenInfo(fixture, 500) };
+    return infos.get(mint) ?? { status: 'ok', data: normalizeTokenInfo(fixture, 500) };
   },
   fetchPools: async () => ({ status: 'not_found' }),
   fetchTrades: async () => ({ status: 'not_found' }),
@@ -39,7 +43,7 @@ const verified: VerifyResult = { ok: true, mint: MINT, wallet: WALLET, memo: `na
 let verification: VerifyResult = verified;
 let verifications = 0;
 const changes: Creator[] = [];
-const server = createServer({
+const options: ServerOptions = {
   db,
   enricher,
   verifyDisown: async () => {
@@ -52,7 +56,9 @@ const server = createServer({
   now: () => 1000,
   rpcCallsPerMin: 1000,
   profilePutsPerMin: 1000,
-});
+  publicLookupsPerIpPerMin: 1000,
+};
+const server = createServer(options);
 let base = '';
 
 before(async () => {
@@ -89,8 +95,39 @@ function assertError(res: { status: number; body: any }, status: number, code: s
 test('health reports the cluster with CORS headers', async () => {
   const res = await call('GET', '/api/health');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { cluster: 'devnet' });
+  assert.deepEqual(res.body, { cluster: 'devnet', stream: { live: false, lastMessageAt: null } });
   assert.equal(res.headers.get('access-control-allow-origin'), 'http://web.local');
+});
+
+async function health(t: TestContext, streamStatus: ServerOptions['streamStatus']) {
+  const other = createServer({ ...options, streamStatus });
+  other.listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  t.after(() => {
+    other.closeAllConnections();
+    other.close();
+  });
+  return (await fetch(`http://127.0.0.1:${(other.address() as AddressInfo).port}/api/health`)).json();
+}
+
+// The server clock is at 1000 seconds; the stream's is in milliseconds.
+test('health reports the stream live while its last frame is at most 120s old', async (t) => {
+  assert.deepEqual(await health(t, () => ({ subscribed: true, lastMessageAt: 880_000 })), {
+    cluster: 'devnet',
+    stream: { live: true, lastMessageAt: '1970-01-01T00:14:40.000Z' },
+  });
+});
+
+test('health reports a stale, unsubscribed or silent stream as not live', async (t) => {
+  assert.deepEqual(await health(t, () => ({ subscribed: true, lastMessageAt: 879_999 })), {
+    cluster: 'devnet',
+    stream: { live: false, lastMessageAt: '1970-01-01T00:14:39.999Z' },
+  });
+  assert.equal(((await health(t, () => ({ subscribed: false, lastMessageAt: 1_000_000 }))) as any).stream.live, false);
+  assert.deepEqual(((await health(t, () => ({ subscribed: true, lastMessageAt: null }))) as any).stream, {
+    live: false,
+    lastMessageAt: null,
+  });
 });
 
 test('answers a CORS preflight', async () => {
@@ -349,6 +386,80 @@ test('fills the keys an old cached row lacks', async () => {
   assert.deepEqual((await call('GET', `/api/mints/${mint}`)).body.enrichment, enrichment);
   const { matches } = (await call('GET', `/api/creators/${WALLET}/matches`)).body;
   assert.deepEqual(matches.find((m: any) => m.mint === mint).enrichment, enrichment);
+});
+
+// A creator and coins of their own, so the other tests' data cannot make a check pass.
+const checker = createSigner().wallet;
+const anyMint = () => createSigner().wallet;
+const check = (mint: string, wallet = checker) => call('GET', `/api/mints/${mint}/disown-check?wallet=${wallet}`);
+const info = (name: string, symbol: string, twitterHandle: string | null): TokenInfoResult => ({
+  status: 'ok',
+  data: { ...normalizeTokenInfo(fixture, 500), name, symbol, twitterHandle },
+});
+const registerChecker = () =>
+  db.upsertCreator({ wallet: checker, name: 'Quorra Vance', tickers: ['QVNC'], xHandle: 'quorra_v' }, 1000);
+const answer = (reason: string, disowned = false) => ({ shown: reason === 'ok', reason, disowned });
+
+test('disown-check rejects an invalid mint or wallet', async () => {
+  assertError(await check('nope'), 400, 'invalid_address');
+  assertError(await check(MINT, 'nope'), 400, 'invalid_address');
+  assertError(await call('GET', `/api/mints/${MINT}/disown-check`), 400, 'invalid_address');
+});
+
+test('disown-check answers no_profile without a fetch', async () => {
+  const count = fetches;
+  const res = await check(anyMint(), anyMint());
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, answer('no_profile'));
+  assert.equal(fetches, count);
+});
+
+test('disown-check answers ok from the stored match without a fetch', async () => {
+  registerChecker();
+  const byTerm = anyMint();
+  db.saveMatch('quorra vance', { type: 'dex_new', mint: byTerm, name: 'Zzz', symbol: 'ZZ', pool: null, timestamp: 1 });
+  const byName = anyMint();
+  db.saveMatch('other', { type: 'dex_new', mint: byName, name: 'Zzz', symbol: 'QVNC', pool: null, timestamp: 1 });
+  const count = fetches;
+  assert.deepEqual((await check(byTerm)).body, answer('ok'));
+  assert.deepEqual((await check(byName)).body, answer('ok'));
+  assert.equal(fetches, count);
+});
+
+test('disown-check judges an unmatched coin by what CoinGecko says of it', async () => {
+  registerChecker();
+  const byName = anyMint();
+  infos.set(byName, info('Quorra Vance', 'ZZ', null));
+  const byHandle = anyMint();
+  infos.set(byHandle, info('Zzz', 'ZZ', 'Quorra_V'));
+  const unrelated = anyMint();
+  infos.set(unrelated, info('Zzz', 'ZZ', 'someone'));
+  const failing = anyMint();
+  infos.set(failing, { status: 'error', message: 'down' });
+  const count = fetches;
+  assert.deepEqual((await check(byName)).body, answer('ok'));
+  assert.deepEqual((await check(byHandle)).body, answer('ok'));
+  assert.deepEqual((await check(unrelated)).body, answer('no_match'));
+  assert.deepEqual((await check(failing)).body, answer('unavailable'));
+  assert.equal(fetches, count + 4);
+});
+
+test('disown-check reports a recorded disown, and agrees with the mint report on showing it', async () => {
+  registerChecker();
+  const fitting = anyMint();
+  infos.set(fitting, info('Quorra Vance', 'ZZ', null));
+  const unrelated = anyMint();
+  infos.set(unrelated, info('Zzz', 'ZZ', null));
+  for (const [mint, last, reason, shown] of [
+    [fitting, '4', 'ok', [checker]],
+    [unrelated, '5', 'no_match', []],
+  ] as const) {
+    verification = { ...verified, mint, wallet: checker, memo: `namesake:disown:${mint}` };
+    assert.equal((await call('POST', '/api/disowns', { signature: '1'.repeat(63) + last })).status, 201);
+    assert.deepEqual((await check(mint)).body, answer(reason, true));
+    assert.deepEqual((await call('GET', `/api/mints/${mint}`)).body.disowns.map((d: any) => d.wallet), shown);
+  }
+  verification = verified;
 });
 
 test('hides internal errors', async (t) => {

@@ -25,7 +25,7 @@ say publicly, onchain, that it isn't yours.
 
 **As a fan (no wallet):** open [this coin's page](https://whosknocking.vercel.app/mint/C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump), or paste any Solana coin address on the [home page](https://whosknocking.vercel.app).
 
-**As a creator:** open [For creators](https://whosknocking.vercel.app/creator) with a wallet set to **devnet**, and sign the registration (free). Only tokens launched after you register are matched, so a common word gets results sooner. Disowning is a transaction and needs devnet SOL from [faucet.solana.com](https://faucet.solana.com).
+**As a creator:** open [For creators](https://whosknocking.vercel.app/creator) with a wallet set to **devnet**, and sign the registration (free). Only tokens launched after you register are matched, so a common word gets results sooner. (After the next deploy, an older coin can also be disowned by pasting its address.) Disowning is a transaction and needs devnet SOL from [faucet.solana.com](https://faucet.solana.com).
 
 **Blink data:** [the action for the same coin](https://whosknocking.vercel.app/api/actions/mint/C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump).
 
@@ -42,44 +42,51 @@ Namesake watches new Solana tokens for the names a creator cares about. When one
 
 ## How it works
 
+This describes the code in this repository. Parts of it are not on the live site yet; see [What is live today](#what-is-live-today).
+
 **CoinGecko finds the coins.** A long-running service subscribes to the `OnchainNewToken` WebSocket for Solana and matches every event against watched names, tickers and handles, ignoring case, spacing, accents, `$` and common lookalike characters.
 
-**Solana carries the denial.** The creator signs a Memo transaction reading `namesake:disown:<mint>`. The server reads it back from the chain and checks the signer before showing it.
+**Solana carries the denial.** The creator signs a Memo transaction reading `namesake:disown:<mint>`. The server reads it back from the chain and checks the signer before showing it. Before the web app or the Blink offers a signature, it asks the server whether fans would see that disown, and blocks signing if not.
 
-**Trust is stated, not assumed.** A signature proves a wallet, not a person. Every disown shows as **Unverified** until the team has checked by hand that the creator's X account posted that wallet address.
+**Trust is stated, not assumed.** A signature proves a wallet, not a person. Every disown shows as **Unverified** until the team has checked by hand that the creator's X account posted that wallet address. On a coin's page, only a verified disown is the headline. With unverified ones only, it says **No verified disown** and keeps them in a closed "unverified claim" note.
 
 ## Screenshots
 
-All screenshots show **sample data**: the names, coins and transactions are made up.
+All screenshots show **sample data**: the names, coins and transactions are made up. All four are outdated: a new site footer and a consistent theme are being added on every page, and none of them shows the footer. Two also show the previous design, as noted.
 
 ![Landing page with a box to paste a coin address](docs/screenshots/landing.png)
 
-![Public coin page showing an unverified disown](docs/screenshots/coin-unverified.png)
+*Previous design: an unverified disown is no longer the amber headline.*
+
+![Previous design of the coin page, with an unverified disown as the headline](docs/screenshots/coin-unverified.png)
 
 <div align="center">
 <img src="docs/screenshots/coin-verified-phone.png" alt="Coin page with a verified disown, on a phone" width="280">
 &nbsp;&nbsp;
-<img src="docs/screenshots/disown-confirm-phone.png" alt="Creator matches with the disown confirmation, on a phone" width="280">
+<img src="docs/screenshots/disown-confirm-phone.png" alt="Previous design of the disown confirmation on the creator matches page, on a phone" width="280">
 </div>
+
+<p align="center"><em>Left: a verified disown. Right: previous design, without the "would fans see this" check or the paste-an-address box.</em></p>
 
 ## What is live today
 
-Checked on 8 December 2026.
+Checked on 8 December 2026. The table describes the deployed version.
 
 | Piece | Evidence |
 |---|---|
 | Web app | [whosknocking.vercel.app](https://whosknocking.vercel.app) |
-| Backend (AWS EC2, HTTPS) | [`/api/health`](https://52-64-81-219.sslip.io/api/health) answers `{"cluster":"devnet"}` |
-| CoinGecko token stream | In the server logs the deployed service is subscribed to Solana; `/api/health` does not show this |
+| Backend (AWS EC2, HTTPS) | [`/api/health`](https://52-64-81-219.sslip.io/api/health) answers `{"cluster":"devnet"}` (after next deploy it also reports the stream) |
+| CoinGecko token stream | In the server logs the deployed service is subscribed to Solana; the deployed `/api/health` does not show this (after next deploy it will) |
 | CoinGecko REST data | Token info, pools and wallet trades were read from live responses by this code's parsers |
 | Wallet and profile | A real wallet connected, signed the registration message, and the server stored the profile |
-| Disown | A [devnet transaction](https://explorer.solana.com/tx/E1H8uZhaQ7oiCkMPM5ZyZcgSbeUFJtzNv1EifDZkkAg6js6Rn8m3iaLGoRJDFA44JPXyZ2UyzkfKM584jqT3wip?cluster=devnet) from a real wallet was verified by the server and shows as Unverified on [the coin's page](https://whosknocking.vercel.app/mint/5yF7LoDz6sz96J7d24VWzGhabLqhgPR5z3Hnp3Unpump) |
-| Blink | The deployed action route returns a coin's disown status from the live backend |
+| Disown | A [devnet transaction](https://explorer.solana.com/tx/E1H8uZhaQ7oiCkMPM5ZyZcgSbeUFJtzNv1EifDZkkAg6js6Rn8m3iaLGoRJDFA44JPXyZ2UyzkfKM584jqT3wip?cluster=devnet) from a real wallet was verified by the server and shows as Unverified on [the coin's page](https://whosknocking.vercel.app/mint/5yF7LoDz6sz96J7d24VWzGhabLqhgPR5z3Hnp3Unpump) (after next deploy it moves into the closed unverified-claim note) |
+| Blink | The deployed action route returns a coin's disown status from the live backend. Its `actions.json` and GET response showed as Valid in an Actions inspector on 8 December |
 
 **Not done yet:**
 
+- The newest changes are not deployed: the new unverified-claim layout, disowning by pasted address, the check before signing, the Blink's disown button, the per-address lookup limit, the stream status in `/api/health`, the Blink's network check, and the new site footer and theme.
 - No creator handle has been verified.
-- The Blink has not been tried in a Blink client.
+- The Blink, including its disown button, has not been tried in a Blink client. We have not confirmed that dial.to is currently available, or what X needs to unfurl it (possibly registration with Dialect).
 - Disowns run on devnet, while the coins being watched are mainnet coins. A devnet record is a test, not a public denial on the network where the coin trades.
 
 ## Web app pages
@@ -89,8 +96,8 @@ Checked on 8 December 2026.
 | `/` | Paste a coin address, or start as a creator |
 | `/check` | Check a coin |
 | `/creator` | Register what to watch, signed with a wallet |
-| `/creator/matches` | Matching coins, coin facts and the **Disown this mint** button |
-| `/mint/[mint]` | Public page: who disowned the coin, the transaction link and coin facts |
+| `/creator/matches` | Matching coins, coin facts and the **Disown this mint** button, plus **Disown a coin by address** for coins that are not listed, such as ones launched before you registered |
+| `/mint/[mint]` | Public page: the verdict, who disowned the coin with transaction links, and coin facts. Unverified claims sit in a closed note |
 
 ## How Coingecko API is used
 
@@ -101,7 +108,7 @@ Checked on 8 December 2026.
 | `/onchain/networks/solana/tokens/{mint}/pools` | Liquidity (summed over returned pools); buyers, buys and sells in 24h (first pool) |
 | `/onchain/networks/solana/wallets/{developer}/trades?token={mint}` | The developer wallet's sales of that coin over the default window (documented as 7 days) |
 
-- Events are matched locally; REST is called only for matches and for coins a visitor checks.
+- Events are matched locally; REST is called only for matches, and for coins a visitor checks or a creator is about to disown.
 - Results are cached in SQLite: 15 minutes for success, 10 for not found, 2 for errors and for coins with no liquidity figure yet.
 - The listener and public lookups have separate rate budgets, so visitors cannot starve the listener.
 - Past launches by a developer are not shown; we know of no documented field that gives them.
@@ -116,8 +123,10 @@ The REST client is adapted from Pre-sign Guard (see [Built during the hackathon]
 | Disown | A version 0 transaction with one Memo (`Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH`): `namesake:disown:<mint>` |
 | Verification | `getTransaction`: it must have succeeded, include a memo of the form `namesake:disown:<mint>`, and the fee payer must be a signer |
 | Identity | The wallet is the account. Registration is a signed message naming the site, network, profile, nonce and time |
-| Sharing | A read-only Blink at `/api/actions/mint/{mint}`, mapped by `/actions.json` |
-| Network | Devnet by default. The Disown button stays off unless web and server report the same network |
+| Check before signing | `GET /api/mints/{mint}/disown-check?wallet=...` says whether fans would see the disown. Signing is blocked if the wallet has no profile, the coin does not match it, the check is unavailable or rate limited, or it is already disowned |
+| Sharing | A Blink at `/api/actions/mint/{mint}`, mapped by `/actions.json`. Its label and title never mention unverified claims; the description gives their count |
+| Blink disown | **Creators: disown this coin** (off in sample mode). After the same check, and a network comparison (see Network below), the route returns an unsigned version 0 Memo transaction for the posted account. The follow-up call to `/api/actions/mint/{mint}/recorded` records the signature through `POST /api/disowns`. Not tried in a Blink client; the live Blink is still read-only until the next deploy |
+| Network | Devnet by default. The web app's Disown button stays off unless web and server report the same network. The Blink's POST likewise returns no transaction if they differ, or if the server's network cannot be read |
 
 There is no custom onchain program, and the server holds no private key.
 
@@ -129,7 +138,7 @@ What you are trusting:
 - **CoinGecko** for new-token events and coin data. The "developer wallet" is the one CoinGecko lists.
 - **The Solana RPC** the server queries.
 
-Anyone can send a disown memo, so a coin's page and Blink show a disown only when its wallet has a profile whose name, ticker or X handle fits that coin. This stops random flags, not an impostor who registers someone else's name; that is why disowns stay **Unverified** until checked.
+Anyone can send a disown memo, so a coin's page and Blink show a disown only when its wallet has a profile whose name, ticker or X handle fits that coin. This stops random flags, not an impostor who registers someone else's name; that is why disowns stay **Unverified** until checked. The check before signing only says whether a disown would be shown, not who the signer is.
 
 Known limits:
 
@@ -137,6 +146,8 @@ Known limits:
 - A coin that copies only a creator's X handle, not the name or ticker, is not found.
 - Short terms (under 6 characters) must match a whole word.
 - Tokens launched while the service or its stream is down are missed.
+- Coin lookups that are not cached are limited per visitor address (2 a minute by default). Over the limit, the lookup fails until later. Blink clients that fetch through their own servers may share one limit between their users. Cached coins do not count against it; a matched coin is normally cached for a while after it is found.
+- The web app passes the backend the visitor address it reads from `X-Forwarded-For`. That can be trusted only on Vercel, which [overwrites the header](https://vercel.com/docs/headers/request-headers); on another host a visitor might choose the value and avoid the limit.
 - No alerts are sent; creators check the matches page.
 - Creator profiles are not separated by network. Do not reuse a devnet database for mainnet.
 - "Not disowned" never means safe, and a disown says nothing about any other coin.
@@ -145,12 +156,19 @@ Known limits:
 
 - **One Node service, no runtime dependencies:** WebSocket, SQLite and TypeScript execution come with Node 24.
 - **Recovers by itself:** reconnects with backoff, replaces a silent stream after 90 seconds, and restarts under systemd.
+- **Stream status:** `/api/health` returns only `cluster` and `stream: { live, lastMessageAt }`. `live` means the socket is subscribed and received a frame, pings included, in the last 120 seconds.
 - **Replay-resistant registration:** each signed message has a single-use nonce and expires after 5 minutes.
 - **Sample mode:** with no API address set, the web app shows labelled made-up data and never asks a wallet to sign.
 
 ## Setup
 
-Requires Node 24 or later. The token stream needs a CoinGecko Analyst plan or above.
+Requires Node 24 or later. The backend needs a paid CoinGecko key: it exits without one, its REST calls use the Pro API, and the token stream needs the Analyst plan or above.
+
+### Without a paid plan
+
+- Use the [live app](https://whosknocking.vercel.app). It runs the deployed version.
+- Or run only [the web app](#web) in sample mode, with `NEXT_PUBLIC_API_BASE_URL` unset. The data is made up and nothing is signed.
+- A local web app pointed at `https://52-64-81-219.sslip.io` can show coin pages and the Blink's GET response, which are fetched server-side. Creator registration, matches and disowning do not work from it: the backend's CORS allows only the deployed web origin, and the signed profile message names the site.
 
 ### Backend
 
@@ -173,6 +191,7 @@ npm run dev
 
 - Leave `NEXT_PUBLIC_API_BASE_URL` empty for sample mode, or set it to `http://localhost:8787` for live data.
 - The backend's `WEB_ORIGIN` must equal the web app's origin.
+- Set `NAMESAKE_PROXY_KEY` to the same secret value on the backend and the web server. It is server-only; never give it a `NEXT_PUBLIC_` name. Without it, all lookups made by the web server share one per-address limit. The backend's limit is `PUBLIC_LOOKUPS_PER_IP_PER_MIN`.
 - `SOLANA_CLUSTER` and `NEXT_PUBLIC_SOLANA_CLUSTER` must match.
 
 ### Checks

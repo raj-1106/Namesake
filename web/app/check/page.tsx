@@ -13,7 +13,7 @@ const SAMPLE_LINKS = [
 export default function CheckPage() {
   return (
     <div className="mx-auto max-w-xl space-y-8">
-      <h1 className="poster text-5xl sm:text-6xl">Check a coin</h1>
+      <h1 className="poster text-4xl sm:text-6xl">Check a coin</h1>
       <Card className="shadow-sm [--card-spacing:--spacing(5)]">
         <CardContent>
           <CheckForm />

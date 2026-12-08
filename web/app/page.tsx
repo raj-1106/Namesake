@@ -86,7 +86,7 @@ export default function Home() {
         </div>
         <DesertHorizon className="mt-8 block h-28 w-full sm:h-44" />
       </section>
-      <section className="mx-auto max-w-5xl space-y-8">
+      <section id="how-it-works" className="mx-auto max-w-5xl space-y-8">
         <h2 className="poster text-center text-4xl sm:text-5xl">
           How it works
         </h2>
@@ -113,7 +113,7 @@ export default function Home() {
           ))}
         </ol>
       </section>
-      <section className="mx-auto max-w-2xl">
+      <section id="what-a-disown-proves" className="mx-auto max-w-2xl">
         <Card className="shadow-sm [--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
           <CardHeader>
             <span className={ICON_TILE}>
@@ -142,7 +142,7 @@ export default function Home() {
           </CardContent>
         </Card>
       </section>
-      <section className="-mx-4 -mb-16 flex flex-col items-center gap-6 text-center sm:-mb-20">
+      <section className="-mx-4 -mb-10 flex flex-col items-center gap-6 text-center sm:-mb-14">
         <h2 className="poster px-4 text-4xl sm:text-5xl">
           Ready to say it isn&apos;t yours?
         </h2>
@@ -152,7 +152,6 @@ export default function Home() {
         <p className="px-4 text-sm text-muted-foreground">
           Namesake does not tell you whether a coin is safe.
         </p>
-        <DesertHorizon className="block h-24 w-full opacity-70 sm:h-40" />
       </section>
     </div>
   );

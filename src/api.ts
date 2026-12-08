@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
 import type { IncomingMessage, Server } from 'node:http';
 import { isAddress, isSignature } from './base58.ts';
@@ -5,6 +6,7 @@ import type { Db } from './db.ts';
 import type { VerifyResult } from './disown.ts';
 import { createBucket } from './enrich.ts';
 import type { Enricher } from './enrich.ts';
+import type { StreamStatus } from './listener.ts';
 import { matches, normalize } from './match.ts';
 import { buildProfileMessage, verifyProfileSignature } from './profile-auth.ts';
 import type { Cluster, Creator, Enrichment, Match, MintReport, TokenInfoData } from './types.ts';
@@ -15,8 +17,10 @@ const NOT_FOUND_TTL = 5;
 // Seconds a signed profile message may differ from the server clock, and how long its nonce is kept.
 const MAX_MESSAGE_AGE = 300;
 const NONCE_TTL = 600;
+// Milliseconds without a frame after which the stream is no longer reported live.
+const STREAM_LIVE_MS = 120_000;
 // At this many addresses, those idle long enough to have a full bucket again are forgotten, else the least recently used.
-const MAX_PUT_BUCKETS = 1000;
+const MAX_IP_BUCKETS = 1000;
 
 const VERIFY_MESSAGES = {
   tx_not_found: 'Transaction not found',
@@ -37,6 +41,11 @@ export interface ServerOptions {
   profilePutsPerMin?: number;
   /** Reverse proxies in front of the server whose X-Forwarded-For entries are trusted. */
   trustProxyHops?: number;
+  streamStatus?: () => StreamStatus;
+  /** Lookups of uncached mints allowed per client address. */
+  publicLookupsPerIpPerMin?: number;
+  /** Shared with the web server, which may then name the client address its lookups are for. */
+  proxyKey?: string;
 }
 
 class HttpError extends Error {
@@ -134,14 +143,15 @@ function address(value: string): string {
   return value;
 }
 
+const sha256 = (value: string) => createHash('sha256').update(value).digest();
+
 /** An Origin header has no trailing slash, so the configured one must not either. */
 export const trimOrigin = (origin: string): string => origin.replace(/\/+$/, '');
 
 export function createServer(opts: ServerOptions): Server {
-  const { db, enricher, verifyDisown, cluster, webOrigin, onCreatorChange, now, rpcCallsPerMin, profilePutsPerMin = 10, trustProxyHops = 0 } = opts;
+  const { db, enricher, verifyDisown, cluster, webOrigin, onCreatorChange, now, rpcCallsPerMin, profilePutsPerMin = 10, trustProxyHops = 0, streamStatus, publicLookupsPerIpPerMin = 2, proxyKey } = opts;
   const takeRpcCall = createBucket(rpcCallsPerMin, now);
   const notFoundUntil = new Map<string, number>(); // signature -> expiry
-  const putBuckets = new Map<string, { take: () => boolean; seen: number }>(); // client address -> bucket
 
   // Each trusted proxy appends one entry, so anything further left is whatever the client sent.
   function clientIp(req: IncomingMessage): string {
@@ -150,20 +160,40 @@ export function createServer(opts: ServerOptions): Server {
     return entries[entries.length - trustProxyHops]?.trim() || (req.socket.remoteAddress ?? '');
   }
 
-  function takePut(ip: string): boolean {
-    let bucket = putBuckets.get(ip);
-    if (!bucket) {
-      if (putBuckets.size >= MAX_PUT_BUCKETS) {
-        for (const [key, { seen }] of putBuckets) if (now() - seen >= 60) putBuckets.delete(key);
-        if (putBuckets.size >= MAX_PUT_BUCKETS) putBuckets.delete(putBuckets.keys().next().value!);
+  function ipLimiter(perMin: number): (ip: string) => boolean {
+    const buckets = new Map<string, { take: () => boolean; seen: number }>(); // client address -> bucket
+    return (ip) => {
+      let bucket = buckets.get(ip);
+      if (!bucket) {
+        if (buckets.size >= MAX_IP_BUCKETS) {
+          for (const [key, { seen }] of buckets) if (now() - seen >= 60) buckets.delete(key);
+          if (buckets.size >= MAX_IP_BUCKETS) buckets.delete(buckets.keys().next().value!);
+        }
+        bucket = { take: createBucket(perMin, now), seen: now() };
       }
-      bucket = { take: createBucket(profilePutsPerMin, now), seen: now() };
+      // Re-inserted on each use, so the first key is the least recently used.
+      buckets.delete(ip);
+      buckets.set(ip, bucket);
+      bucket.seen = now();
+      return bucket.take();
+    };
+  }
+  const takePut = ipLimiter(profilePutsPerMin);
+  const takeLookup = ipLimiter(publicLookupsPerIpPerMin);
+
+  // The web server looks mints up for its visitors, so with the shared key their address is counted, not its own.
+  function lookupIp(req: IncomingMessage): string {
+    const trusted =
+      proxyKey !== undefined &&
+      timingSafeEqual(sha256(String(req.headers['x-namesake-proxy-key'] ?? '')), sha256(proxyKey));
+    return (trusted && String(req.headers['x-namesake-client-ip'] ?? '').trim()) || clientIp(req);
+  }
+
+  // Only a lookup that may call CoinGecko counts against the address.
+  function limitLookup(req: IncomingMessage, mint: string): void {
+    if (!enricher.fresh(mint) && !takeLookup(lookupIp(req))) {
+      throw new HttpError(429, 'rate_limited', 'Too many coin lookups, try again in a minute');
     }
-    // Re-inserted on each use, so the first key is the least recently used.
-    putBuckets.delete(ip);
-    putBuckets.set(ip, bucket);
-    bucket.seen = now();
-    return bucket.take();
   }
 
   function requireCreator(wallet: string): Creator {
@@ -204,7 +234,8 @@ export function createServer(opts: ServerOptions): Server {
     );
   }
 
-  async function mintReport(mint: string): Promise<MintReport> {
+  async function mintReport(req: IncomingMessage, mint: string): Promise<MintReport> {
+    limitLookup(req, mint);
     const info = await enricher.get(mint);
     const match: any = db.getMatchByMint(mint);
     return {
@@ -221,6 +252,32 @@ export function createServer(opts: ServerOptions): Server {
           info?.twitterHandle ?? null,
         ),
       ),
+    };
+  }
+
+  // Whether mintReport would show this wallet's disown of the coin, fetching only if what is stored cannot tell.
+  async function disownCheck(req: IncomingMessage, mint: string, wallet: string) {
+    const answer = (reason: 'ok' | 'no_profile' | 'no_match' | 'unavailable') => ({
+      shown: reason === 'ok',
+      reason,
+      disowned: db.getDisown(mint, wallet, cluster) !== null,
+    });
+    if (!db.getCreator(wallet)) return answer('no_profile');
+    const match: any = db.getMatchByMint(mint);
+    const stored: [string | null, string | null] = [match?.name ?? null, match?.symbol ?? null];
+    if (concernsCoin(wallet, mint, [stored], null)) return answer('ok');
+    limitLookup(req, mint);
+    const info = await enricher.get(mint);
+    if (!info) return answer('unavailable');
+    return answer(concernsCoin(wallet, mint, [stored, [info.name, info.symbol]], info.twitterHandle) ? 'ok' : 'no_match');
+  }
+
+  function health() {
+    const { subscribed, lastMessageAt } = streamStatus?.() ?? { subscribed: false, lastMessageAt: null };
+    const live = subscribed && lastMessageAt !== null && now() * 1000 - lastMessageAt <= STREAM_LIVE_MS;
+    return {
+      cluster,
+      stream: { live, lastMessageAt: lastMessageAt === null ? null : new Date(lastMessageAt).toISOString() },
     };
   }
 
@@ -250,7 +307,7 @@ export function createServer(opts: ServerOptions): Server {
     const { method } = req;
     const path = req.url!.split('?')[0];
 
-    if (method === 'GET' && path === '/api/health') return [200, { cluster }];
+    if (method === 'GET' && path === '/api/health') return [200, health()];
     if (method === 'POST' && path === '/api/disowns') return recordDisown((await readJson(req))?.signature);
 
     const creatorPath = /^\/api\/creators\/([^/]+)(\/matches)?$/.exec(path);
@@ -290,7 +347,14 @@ export function createServer(opts: ServerOptions): Server {
     }
 
     const mintPath = /^\/api\/mints\/([^/]+)$/.exec(path);
-    if (method === 'GET' && mintPath) return [200, await mintReport(address(mintPath[1]))];
+    if (method === 'GET' && mintPath) return [200, await mintReport(req, address(mintPath[1]))];
+
+    const checkPath = /^\/api\/mints\/([^/]+)\/disown-check$/.exec(path);
+    if (method === 'GET' && checkPath) {
+      const mint = address(checkPath[1]);
+      const wallet = new URL(req.url!, 'http://x').searchParams.get('wallet') ?? '';
+      return [200, await disownCheck(req, mint, address(wallet))];
+    }
 
     throw notFound();
   }

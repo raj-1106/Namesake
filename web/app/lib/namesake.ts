@@ -105,6 +105,12 @@ export interface MintReport {
   disowns: Disown[];
 }
 
+export type DisownCheck = {
+  shown: boolean;
+  reason: "ok" | "no_profile" | "no_match" | "unavailable";
+  disowned: boolean;
+};
+
 export interface Result<T> {
   data: T;
   sample: boolean;
@@ -126,19 +132,28 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 async function request<T>(
   path: string,
   method = "GET",
-  body?: unknown
+  body?: unknown,
+  clientIp?: string
 ): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body) headers["content-type"] = "application/json";
+  // Server only: the key lets the API count the visitor's address, not ours.
+  const proxyKey = process.env.NAMESAKE_PROXY_KEY;
+  if (clientIp && proxyKey) {
+    headers["x-namesake-client-ip"] = clientIp;
+    headers["x-namesake-proxy-key"] = proxyKey;
+  }
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
     cache: "no-store",
-    headers: body ? { "content-type": "application/json" } : undefined,
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
     const error = (await res.json().catch(() => null))?.error;
     throw new ApiError(
       res.status,
-      error?.code ?? "unknown",
+      error?.code ?? (res.status === 429 ? "rate_limited" : "unknown"),
       error?.message ?? `Request failed with status ${res.status}`
     );
   }
@@ -219,7 +234,20 @@ export async function recordDisown(signature: string): Promise<Result<Disown>> {
   return live(await request<Disown>("/api/disowns", "POST", { signature }));
 }
 
-export async function getMintReport(mint: string): Promise<Result<MintReport>> {
+// The visitor's address as the host reports it.
+// Trusting the first x-forwarded-for entry is safe only on Vercel, which overwrites it: https://vercel.com/docs/headers/request-headers
+export function clientIpFrom(headers: Headers): string | undefined {
+  return (
+    headers.get("x-forwarded-for")?.split(",")[0].trim() ||
+    headers.get("x-real-ip")?.trim() ||
+    undefined
+  );
+}
+
+export async function getMintReport(
+  mint: string,
+  clientIp?: string
+): Promise<Result<MintReport>> {
   if (!API_BASE_URL) {
     if (!isAddress(mint)) {
       throw new ApiError(400, "invalid_mint", "Not a valid mint address");
@@ -236,7 +264,35 @@ export async function getMintReport(mint: string): Promise<Result<MintReport>> {
     );
   }
   return live(
-    await request<MintReport>(`/api/mints/${encodeURIComponent(mint)}`)
+    await request<MintReport>(
+      `/api/mints/${encodeURIComponent(mint)}`,
+      "GET",
+      undefined,
+      clientIp
+    )
+  );
+}
+
+// Whether the public page would show this wallet's disown of the coin.
+export async function checkDisown(
+  mint: string,
+  wallet: string,
+  clientIp?: string
+): Promise<Result<DisownCheck>> {
+  if (!API_BASE_URL) {
+    return sample({
+      shown: true,
+      reason: "ok",
+      disowned: mint === SAMPLE_MINTS.verified,
+    });
+  }
+  return live(
+    await request<DisownCheck>(
+      `/api/mints/${encodeURIComponent(mint)}/disown-check?wallet=${encodeURIComponent(wallet)}`,
+      "GET",
+      undefined,
+      clientIp
+    )
   );
 }
 

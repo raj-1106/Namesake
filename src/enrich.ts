@@ -1,5 +1,5 @@
 import type { PoolsResult, TokenInfoResult, WalletTradesResult } from './coingecko.ts';
-import type { Db } from './db.ts';
+import type { Db, EnrichmentRow } from './db.ts';
 import type { TokenInfoData } from './types.ts';
 
 // Seconds a cached result is served before it is fetched again.
@@ -34,6 +34,10 @@ export interface EnricherOptions {
 export function createEnricher({ db, fetchInfo, fetchPools, fetchTrades, now, callsPerMin, inFlight = new Map() }: EnricherOptions) {
   const take = createBucket(callsPerMin, now);
   const cached = (mint: string): TokenInfoData | null => db.getEnrichmentRow(mint)?.data ?? null;
+  const isFresh = (row: EnrichmentRow, maxAge = Infinity): boolean => {
+    const ttl = row.status === 'ok' && row.data?.liquidityUsd == null ? TTL.incomplete : TTL[row.status];
+    return now() - row.fetchedAt < Math.min(ttl, maxAge);
+  };
 
   /** The info data with the pool figures added, none if there are no pools, or the previous ones if they cannot be fetched now. */
   async function withPools(mint: string, info: TokenInfoData, previous: TokenInfoData | null): Promise<TokenInfoData> {
@@ -85,14 +89,16 @@ export function createEnricher({ db, fetchInfo, fetchPools, fetchTrades, now, ca
 
   return {
     cached,
+    /** True if get() would answer from the cache. */
+    fresh(mint: string): boolean {
+      const row = db.getEnrichmentRow(mint);
+      return row !== null && isFresh(row);
+    },
     /** maxAge (seconds) fetches again sooner than the TTL would. */
     async get(mint: string, maxAge = Infinity): Promise<TokenInfoData | null> {
       const row = db.getEnrichmentRow(mint);
       const previous = row?.data ?? null;
-      if (row) {
-        const ttl = row.status === 'ok' && previous?.liquidityUsd == null ? TTL.incomplete : TTL[row.status];
-        if (now() - row.fetchedAt < Math.min(ttl, maxAge)) return previous;
-      }
+      if (row && isFresh(row, maxAge)) return previous;
       let pending = inFlight.get(mint);
       if (!pending) {
         if (!take()) return previous;

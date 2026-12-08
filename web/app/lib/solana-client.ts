@@ -14,7 +14,7 @@ export const CLUSTERS: ClusterMoniker[] = [
   "localnet",
 ];
 
-const CLUSTER_URLS: Record<ClusterMoniker, string> = {
+export const CLUSTER_URLS: Record<ClusterMoniker, string> = {
   devnet: "https://api.devnet.solana.com",
   testnet: "https://api.testnet.solana.com",
   mainnet: "https://api.mainnet-beta.solana.com",

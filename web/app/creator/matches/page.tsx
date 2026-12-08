@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Nameplate } from "../../components/namesake/art";
+import { DisownByAddress } from "../../components/namesake/disown-by-address";
 import { MatchCard } from "../../components/namesake/match-card";
 import { WalletButton } from "../../components/wallet-button";
 import { useAppClient } from "../../lib/client-provider";
@@ -57,7 +58,7 @@ export default function MatchesPage() {
   if (isHydrated && isWalletReady && !wallet) {
     return (
       // Visible overflow, so the wallet menu is not clipped by the card.
-      <Card className="mx-auto max-w-md overflow-visible text-center [--card-spacing:--spacing(8)]">
+      <Card className="mx-auto max-w-md overflow-visible text-center shadow-sm [--card-spacing:--spacing(8)]">
         <CardHeader className="justify-items-center">
           <Nameplate className="mx-auto h-24 w-40" />
           <h1 className="poster text-3xl">
@@ -96,7 +97,7 @@ export default function MatchesPage() {
       <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-2">
         <h1 className="sr-only">Coins using your name</h1>
         <p role="status" className="text-muted-foreground lg:col-span-2">
-          Looking for imposters…
+          Looking for matches…
         </p>
         {[0, 1, 2].map((i) => (
           <Skeleton
@@ -151,6 +152,7 @@ export default function MatchesPage() {
         </div>
         <WalletButton className="w-full sm:w-72" />
       </div>
+      <DisownByAddress key={wallet} creator={creator} />
       {byMint.size === 0 ? (
         <div className="mx-auto max-w-md space-y-3 rounded-xl border border-border bg-card px-6 py-10 text-center shadow-sm">
           <Nameplate className="mx-auto h-24 w-40" />

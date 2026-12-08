@@ -51,7 +51,24 @@ TRUST_PROXY_HOPS=1
 WEB_ORIGIN=https://your-app.vercel.app
 ```
 
-`/etc/namesake/secret.env`, owned by root with mode 600, holds one line: `COINGECKO_API_KEY=...`. Type it on the server. Never commit it.
+Optional limits for `namesake.env`. `.env.example` describes each one. Unset or empty takes the default; any other value outside the rule stops the service at startup.
+
+| Variable | Default | Rule |
+|---|---|---|
+| `PUBLIC_LOOKUPS_PER_IP_PER_MIN` | 2 | integer, 1 or more |
+| `COINGECKO_CALLS_PER_MIN` | 30 | integer, 1 or more |
+| `COINGECKO_PUBLIC_CALLS_PER_MIN` | 15 | integer, 1 or more |
+| `RPC_CALLS_PER_MIN` | 60 | integer, 1 or more |
+| `TRUST_PROXY_HOPS` | 0 (set to 1 above, for Caddy) | integer, 0 or more |
+
+`/etc/namesake/secret.env`, owned by root with mode 600, holds two lines. Type them on the server. Never commit them.
+
+```
+COINGECKO_API_KEY=...
+NAMESAKE_PROXY_KEY=...
+```
+
+`NAMESAKE_PROXY_KEY` is a random string you choose (for example from `openssl rand -hex 32`). Set the same value on Vercel (section 4). With it, a lookup the web server makes counts against the visitor's address. Without it, or if the two differ, nothing reports an error and all visitors' mint pages share the web server's per-address limit.
 
 `WEB_ORIGIN` must equal the web app's origin exactly, with no trailing slash. It is used for CORS and is part of the signed profile message.
 
@@ -102,6 +119,8 @@ Deploy a release (section 3), then `sudo systemctl enable --now namesake caddy`.
 
 ## 3. Deploy or update the backend
 
+Deploy the backend before the web app. The web app calls `GET /api/mints/:mint/disown-check`; against a backend without it, disown signing is blocked. If Vercel deploys on push, commit, deploy and check the backend from your local commit, and only then push. A new `secret.env` line takes effect at the restart.
+
 From the repo on your machine (Git Bash or any POSIX shell). Only committed files are sent.
 
 ```sh
@@ -126,20 +145,33 @@ Import the repository with **Root Directory** `web`, then set:
 | `NEXT_PUBLIC_SOLANA_CLUSTER` | `devnet`, the same as the backend |
 | `NEXT_PUBLIC_SITE_URL` | the web app's origin, the same as `WEB_ORIGIN` |
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | optional; the value is visible to everyone |
+| `NAMESAKE_PROXY_KEY` | the same value as the backend's; server-only, so never give it a `NEXT_PUBLIC_` prefix |
 
-These are built into the app, so redeploy after changing one. The CoinGecko key does not belong on Vercel.
+A changed variable applies only to new deployments, so redeploy after changing one. The `NEXT_PUBLIC_` values are built into the app and visible to everyone. The CoinGecko key does not belong on Vercel.
 
 ## 5. Check it
 
 ```sh
-curl -fsS https://HOST/api/health                  # {"cluster":"devnet"}
+curl -fsS https://HOST/api/health                  # {"cluster":"devnet","stream":{"live":true,"lastMessageAt":"<recent UTC time>"}}
 curl -sSI http://HOST/api/health                   # redirects to https
 curl -sSI -H "Origin: https://your-app.vercel.app" https://HOST/api/health | grep -i access-control-allow-origin
 curl -m 6 http://HOST:8787/api/health              # must fail: port closed
 $S "sudo journalctl -u namesake -n 20 --no-pager"  # "Subscription successful", then "N events seen" rising
 ```
 
-`/api/health` does not show whether the token stream is alive; only the logs do.
+`stream.live` is true when the token stream is subscribed and sent a frame in the last 120 seconds. Right after a restart it can be false for a short time; if it stays false, read the logs. The health route answers 200 either way, so a monitor must read the field.
+
+After the web app is deployed too (`WEB` is its host name, `MINT` a real coin address):
+
+```sh
+# no_profile answers before any CoinGecko lookup: {"shown":false,"reason":"no_profile","disowned":false}
+curl -fsS "https://HOST/api/mints/11111111111111111111111111111111/disown-check?wallet=11111111111111111111111111111111"
+curl -fsS https://WEB/actions.json
+curl -sS -D - https://WEB/api/actions/mint/MINT    # X-Blockchain-Ids: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1 (devnet), links.actions present
+curl -sS -o /dev/null -w '%{http_code}\n' https://WEB/mint/MINT   # 200; open it in a browser and check the result shows
+```
+
+The last two make the backend look the coin up, which can use CoinGecko credits.
 
 Proxy hop check. These are invalid writes and store nothing:
 
@@ -166,7 +198,11 @@ The backup is written next to the database. Copy it off the server; there is no 
 
 ### Roll back
 
-Back up first, then point `current` at an earlier release:
+Web app: in the Vercel dashboard, use Instant Rollback to the previous production deployment. It keeps that deployment's old build and variables, and it turns off automatic production assignment: later pushes do not go live until you promote a deployment (https://vercel.com/docs/instant-rollback).
+
+If both parts must go back, roll back the web app first. Rolling back only the backend to a release without `disown-check` leaves a newer web app unable to sign disowns (on the site and in the Blink).
+
+Backend: back up first, then point `current` at an earlier release:
 
 ```sh
 ls /opt/namesake/releases

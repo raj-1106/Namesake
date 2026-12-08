@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { isAddress } from "@solana/kit";
-import { Ban, CircleDashed, CircleHelp, TriangleAlert } from "lucide-react";
+import { Ban, ChevronDown, CircleDashed, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { UnverifiedBadge } from "../../components/namesake/unverified-badge";
 import { INVALID_MINT_MESSAGE } from "../../lib/copy";
 import { relativeTime, utcTime } from "../../lib/format";
 import {
+  clientIpFrom,
   getMintReport,
   headlineDisown,
   verdict,
@@ -50,7 +52,7 @@ export default async function MintPage({
   if (!isAddress(mint)) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
-        <h1 className="poster text-4xl sm:text-5xl">Check a coin</h1>
+        <h1 className="poster text-4xl sm:text-6xl">Check a coin</h1>
         <Alert>
           <TriangleAlert aria-hidden />
           <AlertTitle>Not a coin address</AlertTitle>
@@ -63,10 +65,12 @@ export default async function MintPage({
     );
   }
 
-  const result = await getMintReport(mint).catch((error) => {
-    console.error(error);
-    return null;
-  });
+  const result = await getMintReport(mint, clientIpFrom(await headers())).catch(
+    (error) => {
+      console.error(error);
+      return null;
+    }
+  );
 
   if (!result) {
     return (
@@ -107,20 +111,46 @@ export default async function MintPage({
   }
 
   const disowns = [...report.disowns].sort((a, b) => b.blockTime - a.blockTime);
-  const hasDisown = disowns.length > 0;
+  const verified = disowns.filter((d) => d.creator?.handleVerified === true);
+  const claims = disowns.filter((d) => d.creator?.handleVerified !== true);
+  const hasVerified = verified.length > 0;
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5 md:grid-cols-2">
       <div className="min-w-0 md:col-span-2">
         <Verdict report={report} sample={sample} />
       </div>
-      {hasDisown && (
+      {claims.length > 0 && (
+        <details className="group min-w-0 rounded-lg border border-border bg-muted md:col-span-2">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-4 py-2 font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">
+            {claims.length} unverified{" "}
+            {claims.length === 1 ? "claim" : "claims"}
+            <ChevronDown
+              aria-hidden
+              className="size-4 shrink-0 group-open:rotate-180"
+            />
+          </summary>
+          <div className="space-y-3 px-4 pb-4">
+            <p className="text-sm text-muted-foreground">
+              {claims.length === 1 ? "This wallet says" : "These wallets say"}{" "}
+              this coin is not theirs. Anyone can register any name; a signature
+              proves a wallet, not a person.
+            </p>
+            <div className="divide-y rounded-lg border-2 border-amber-600 bg-card p-4 dark:border-amber-400">
+              {claims.map((disown) => (
+                <DisownEntry key={disown.signature} disown={disown} />
+              ))}
+            </div>
+          </div>
+        </details>
+      )}
+      {hasVerified && (
         <Card className="min-w-0 shadow-sm [--card-spacing:--spacing(5)]">
           <CardHeader>
             <h2 className="poster text-2xl">Who disowned it</h2>
           </CardHeader>
           <CardContent className="divide-y">
-            {disowns.map((disown) => (
+            {verified.map((disown) => (
               <DisownEntry key={disown.signature} disown={disown} />
             ))}
           </CardContent>
@@ -129,7 +159,7 @@ export default async function MintPage({
       <Card
         className={cn(
           "min-w-0 shadow-sm [--card-spacing:--spacing(5)]",
-          !hasDisown && "md:col-span-2"
+          !hasVerified && "md:col-span-2"
         )}
       >
         <CardHeader>
@@ -178,7 +208,6 @@ function Panel({
   title,
   coin,
   sample,
-  flag,
   footer,
   children,
 }: {
@@ -187,7 +216,6 @@ function Panel({
   title: string;
   coin?: string;
   sample?: boolean;
-  flag?: React.ReactNode;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -197,7 +225,6 @@ function Panel({
     >
       {sample && <SampleBadge />}
       {coin && <p className="break-words font-mono text-sm">{coin}</p>}
-      {flag && <div>{flag}</div>}
       <div className="flex items-start gap-3">
         <Icon aria-hidden className="size-9 shrink-0" />
         <h1 className="min-w-0 break-words text-4xl font-extrabold leading-[1] sm:text-5xl">
@@ -243,21 +270,16 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
       <Panel
         coin={coin}
         sample={sample}
-        className="border-2 border-amber-600 bg-amber-50 text-amber-950 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-50"
-        icon={CircleHelp}
-        flag={
-          <UnverifiedBadge className="h-8 px-3 text-sm font-semibold uppercase tracking-wider" />
-        }
+        className={NEUTRAL}
+        icon={CircleDashed}
         footer="Namesake does not tell you whether a coin is safe."
-        title={
-          creator
-            ? `Unconfirmed claim: "not ${creator.name}'s coin"`
-            : "A wallet says this coin is not theirs"
-        }
+        title="No verified disown"
       >
-        {creator
-          ? `A wallet says this coin is not ${creator.name}'s. We have not confirmed that the wallet belongs to @${creator.xHandle}, so treat this as a claim, not proof.`
-          : "We don't know who controls this wallet, so treat this as a claim, not proof."}
+        We have no disown for this coin from a wallet we have confirmed.{" "}
+        {report.disowns.length === 1
+          ? "There is an unverified claim below."
+          : "There are unverified claims below."}{" "}
+        This does not tell you the coin is real or safe.
       </Panel>
     );
   }
