@@ -3,7 +3,8 @@ import type { Db } from './db.ts';
 import type { TokenInfoData } from './types.ts';
 
 // Seconds a cached result is served before it is fetched again.
-const TTL = { ok: 900, not_found: 600, error: 120 };
+// incomplete: found, but with no liquidity yet, as happens for brand-new coins.
+const TTL = { ok: 900, not_found: 600, error: 120, incomplete: 120 };
 
 /** Token bucket holding up to perMin calls; take() is false when it is empty. now() is in seconds. */
 export function createBucket(perMin: number, now: () => number): () => boolean {
@@ -84,10 +85,14 @@ export function createEnricher({ db, fetchInfo, fetchPools, fetchTrades, now, ca
 
   return {
     cached,
-    async get(mint: string): Promise<TokenInfoData | null> {
+    /** maxAge (seconds) fetches again sooner than the TTL would. */
+    async get(mint: string, maxAge = Infinity): Promise<TokenInfoData | null> {
       const row = db.getEnrichmentRow(mint);
       const previous = row?.data ?? null;
-      if (row && now() - row.fetchedAt < TTL[row.status]) return previous;
+      if (row) {
+        const ttl = row.status === 'ok' && previous?.liquidityUsd == null ? TTL.incomplete : TTL[row.status];
+        if (now() - row.fetchedAt < Math.min(ttl, maxAge)) return previous;
+      }
       let pending = inFlight.get(mint);
       if (!pending) {
         if (!take()) return previous;

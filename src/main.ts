@@ -30,6 +30,9 @@ const port = Number(process.env.PORT || 8787);
 const rpcUrl = rpcUrlFor(cluster, process.env.SOLANA_RPC_URL);
 const now = () => Math.floor(Date.now() / 1000);
 
+// A coin is checked again after this long, since CoinGecko may not have figures for it yet at launch.
+const RECHECK_MS = 5 * 60_000;
+
 const db = openDb('namesake.db');
 // Separate budgets, so public mint lookups cannot starve the listener.
 const enrichment = {
@@ -54,15 +57,18 @@ const stream = listen(apiKey, (event) => {
   for (const term of watch.terms()) {
     if (matches(term, event.name, event.symbol) && db.saveMatch(term, event)) {
       console.log(`Match "${term}": ${event.name} ($${event.symbol}) ${event.mint}`);
-      void enricher
-        .get(event.mint)
-        .then((info) => {
-          if (!info?.twitterHandle) return;
-          for (const handle of watch.handleMatches(info.twitterHandle)) {
-            if (db.saveMatch(handle, event)) console.log(`Handle match "@${handle}": ${event.mint}`);
-          }
-        })
-        .catch((e) => console.error('Enrichment failed:', e));
+      const check = (maxAge?: number) =>
+        enricher
+          .get(event.mint, maxAge)
+          .then((info) => {
+            if (!info?.twitterHandle) return;
+            for (const handle of watch.handleMatches(info.twitterHandle)) {
+              if (db.saveMatch(handle, event)) console.log(`Handle match "@${handle}": ${event.mint}`);
+            }
+          })
+          .catch((e) => console.error('Enrichment failed:', e));
+      void check();
+      setTimeout(() => void check(60), RECHECK_MS).unref();
     }
   }
 });

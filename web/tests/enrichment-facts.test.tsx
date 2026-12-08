@@ -29,6 +29,11 @@ const devSales = "Developer wallet sales (7 days)";
 
 afterEach(cleanup);
 
+test("says when the figures were checked", () => {
+  render(<EnrichmentFacts enrichment={{ ...BASE, fetchedAt: 1796432400 }} />);
+  expect(screen.getByText(/^Checked .+ UTC\./)).toBeTruthy();
+});
+
 test("trades row shows buys and sells", () => {
   expect(row(trades, { buys24h: 41, sells24h: 17 }).textContent).toBe(
     "41 buys · 17 sells"

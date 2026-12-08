@@ -75,7 +75,8 @@ test('caches each status for its own TTL', async () => {
   ] as const) {
     const { state, enricher } = setup();
     state.result = result;
-    const expected = result.status === 'ok' ? data : null;
+    state.pools = pools;
+    const expected = result.status === 'ok' ? merged : null;
     assert.deepEqual(await enricher.get('m'), expected);
     state.time += ttl - 1;
     assert.deepEqual(await enricher.get('m'), expected);
@@ -84,6 +85,23 @@ test('caches each status for its own TTL', async () => {
     await enricher.get('m');
     assert.equal(state.calls, 2, result.status);
   }
+});
+
+test('fetches a result without liquidity again after 2 minutes, or sooner when asked', async () => {
+  const { state, enricher } = setup();
+  await enricher.get('m');
+  state.time += 119;
+  await enricher.get('m');
+  assert.equal(state.calls, 1);
+  state.time += 1;
+  state.pools = pools;
+  assert.deepEqual(await enricher.get('m'), merged);
+
+  state.time += 60;
+  await enricher.get('m');
+  assert.equal(state.calls, 2);
+  await enricher.get('m', 60);
+  assert.equal(state.calls, 3);
 });
 
 test('keeps the last good data through an error and drops it on not_found', async () => {

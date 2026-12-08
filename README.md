@@ -73,11 +73,11 @@ Checked on 8 December 2026.
 | CoinGecko token stream | In the server logs the deployed service is subscribed to Solana; `/api/health` does not show this |
 | CoinGecko REST data | Token info, pools and wallet trades were read from live responses by this code's parsers |
 | Wallet and profile | A real wallet connected, signed the registration message, and the server stored the profile |
+| Disown | A [devnet transaction](https://explorer.solana.com/tx/E1H8uZhaQ7oiCkMPM5ZyZcgSbeUFJtzNv1EifDZkkAg6js6Rn8m3iaLGoRJDFA44JPXyZ2UyzkfKM584jqT3wip?cluster=devnet) from a real wallet was verified by the server and shows as Unverified on [the coin's page](https://whosknocking.vercel.app/mint/5yF7LoDz6sz96J7d24VWzGhabLqhgPR5z3Hnp3Unpump) |
 | Blink | The deployed action route returns a coin's disown status from the live backend |
 
 **Not done yet:**
 
-- No disown transaction has been sent and verified with a real wallet.
 - No creator handle has been verified.
 - The Blink has not been tried in a Blink client.
 - Disowns run on devnet, while the coins being watched are mainnet coins. A devnet record is a test, not a public denial on the network where the coin trades.
@@ -102,7 +102,7 @@ Checked on 8 December 2026.
 | `/onchain/networks/solana/wallets/{developer}/trades?token={mint}` | The developer wallet's sales of that coin over the default window (documented as 7 days) |
 
 - Events are matched locally; REST is called only for matches and for coins a visitor checks.
-- Results are cached in SQLite: 15 minutes for success, 10 for not found, 2 for errors.
+- Results are cached in SQLite: 15 minutes for success, 10 for not found, 2 for errors and for coins with no liquidity figure yet.
 - The listener and public lookups have separate rate budgets, so visitors cannot starve the listener.
 - Past launches by a developer are not shown; we know of no documented field that gives them.
 - "Data provided by CoinGecko" appears beside coin data.
@@ -133,7 +133,7 @@ Anyone can send a disown memo, so a coin's page and Blink show a disown only whe
 
 Known limits:
 
-- Figures for a brand-new coin can be empty or out of date for several minutes, including "no developer sales found".
+- Figures for a brand-new coin can be empty or out of date for several minutes, including "no developer sales found". Matched coins are checked again after about 5 minutes, and the page shows when figures were checked.
 - A coin that copies only a creator's X handle, not the name or ticker, is not found.
 - Short terms (under 6 characters) must match a whole word.
 - Tokens launched while the service or its stream is down are missed.

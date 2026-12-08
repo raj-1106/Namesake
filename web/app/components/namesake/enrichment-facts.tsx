@@ -1,5 +1,5 @@
 import { mainnetTxUrl } from "../../lib/cluster";
-import { formatUsd, relativeTime } from "../../lib/format";
+import { formatUsd, relativeTime, utcTime } from "../../lib/format";
 import type { Enrichment } from "../../lib/namesake";
 import { TxLink } from "./tx-link";
 
@@ -114,6 +114,10 @@ export function EnrichmentFacts({
           </div>
         ))}
       </dl>
+      <p className="text-xs text-muted-foreground">
+        Checked {utcTime(enrichment.fetchedAt)}. New coins can take a few
+        minutes to show figures.
+      </p>
       <CoinGeckoAttribution />
     </div>
   );
