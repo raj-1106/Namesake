@@ -129,6 +129,8 @@ What you are trusting:
 - **CoinGecko** for new-token events and coin data. The "developer wallet" is the one CoinGecko lists.
 - **The Solana RPC** the server queries.
 
+Anyone can send a disown memo, so a coin's page and Blink show a disown only when its wallet has a profile whose name, ticker or X handle fits that coin. This stops random flags, not an impostor who registers someone else's name; that is why disowns stay **Unverified** until checked.
+
 Known limits:
 
 - Figures for a brand-new coin can be empty or out of date for several minutes, including "no developer sales found".
@@ -197,6 +199,10 @@ Namesake was started on 7 December 2026 for the Long Tail hackathon, Consumer tr
 - **Built for it:** the token listener, matcher, storage, API, wallet-signed registration, disown verification, the web app's screens, the Blink and the deployment.
 - **Reused:** the CoinGecko REST client in [src/coingecko.ts](src/coingecko.ts) is adapted from the client and response normalisers of Pre-sign Guard, an earlier project, without its in-memory cache, and then extended here.
 - **Starting points:** the web app began from the `create-solana-dapp` Solana Kit Next.js template, with shadcn/ui components.
+
+## Team
+
+Solo developer: [@LathigraRaj](https://x.com/LathigraRaj) on X.
 
 ## Documentation
 

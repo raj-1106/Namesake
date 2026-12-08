@@ -306,8 +306,20 @@ test('reports seen and unseen mints, enriching on demand', async () => {
   db.insertDisown({ mint: MINT, wallet: WALLET_2, signature: SIG_2, memo: 'm', blockTime: 2000, cluster: 'devnet' });
   const seen = (await call('GET', `/api/mints/${MINT}`)).body;
   assert.equal(seen.seen, true);
-  assert.deepEqual(seen.disowns.map((d: any) => d.wallet), [WALLET_2, WALLET]);
-  assert.equal(seen.disowns[0].creator, null);
+  assert.deepEqual(seen.disowns.map((d: any) => d.wallet), [WALLET]); // WALLET_2 has no profile
+});
+
+test('shows a disown only when its wallet watches something the coin uses', async () => {
+  const shown = async () => (await call('GET', `/api/mints/${MINT}`)).body.disowns.map((d: any) => d.wallet);
+  const register = (name: string, tickers: string[], xHandle: string) =>
+    db.upsertCreator({ wallet: WALLET_2, name, tickers, xHandle }, 1000);
+
+  register('Nobody Else', ['NOPE'], 'nobody_else'); // a profile, but nothing to do with this coin
+  assert.deepEqual(await shown(), [WALLET]);
+  register('EB$', [], 'nobody_else'); // the coin's name
+  assert.deepEqual(await shown(), [WALLET_2, WALLET]);
+  register('Nobody Else', ['EB$'], 'nobody_else'); // its ticker
+  assert.deepEqual(await shown(), [WALLET_2, WALLET]);
 });
 
 test('fills the keys an old cached row lacks', async () => {

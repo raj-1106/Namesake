@@ -5,7 +5,7 @@ import type { Db } from './db.ts';
 import type { VerifyResult } from './disown.ts';
 import { createBucket } from './enrich.ts';
 import type { Enricher } from './enrich.ts';
-import { normalize } from './match.ts';
+import { matches, normalize } from './match.ts';
 import { buildProfileMessage, verifyProfileSignature } from './profile-auth.ts';
 import type { Cluster, Creator, Enrichment, Match, MintReport, TokenInfoData } from './types.ts';
 
@@ -192,6 +192,18 @@ export function createServer(opts: ServerOptions): Server {
     return [...byMint.values()];
   }
 
+  // Anyone can send the memo, so a disown is shown only if its wallet watches something this coin uses.
+  function concernsCoin(wallet: string, mint: string, names: [string | null, string | null][], twitterHandle: string | null) {
+    const creator = db.getCreator(wallet);
+    if (!creator) return false;
+    const terms = [creator.name, ...creator.tickers, creator.xHandle].filter((term) => !tooShort(term));
+    return (
+      terms.some((term) => names.some(([name, symbol]) => matches(term, name, symbol))) ||
+      twitterHandle?.toLowerCase() === creator.xHandle.toLowerCase() ||
+      db.matchTerms(mint).some((found) => terms.some((term) => normalize(term) === normalize(found)))
+    );
+  }
+
   async function mintReport(mint: string): Promise<MintReport> {
     const info = await enricher.get(mint);
     const match: any = db.getMatchByMint(mint);
@@ -201,7 +213,14 @@ export function createServer(opts: ServerOptions): Server {
       symbol: match?.symbol ?? info?.symbol ?? null,
       seen: match !== undefined,
       enrichment: toEnrichment(info),
-      disowns: db.listDisowns(mint, cluster),
+      disowns: db.listDisowns(mint, cluster).filter((disown) =>
+        concernsCoin(
+          disown.wallet,
+          mint,
+          [[match?.name ?? null, match?.symbol ?? null], [info?.name ?? null, info?.symbol ?? null]],
+          info?.twitterHandle ?? null,
+        ),
+      ),
     };
   }
 

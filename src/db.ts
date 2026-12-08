@@ -109,6 +109,7 @@ export function openDb(path: string) {
   );
 
   const matchByMint = db.prepare('SELECT * FROM matches WHERE mint = ? ORDER BY created_at DESC LIMIT 1');
+  const termsByMint = db.prepare('SELECT term FROM matches WHERE mint = ?');
   const enrichmentByMint = db.prepare('SELECT * FROM enrichment WHERE mint = ?');
   const putEnrichment = db.prepare(
     'INSERT OR REPLACE INTO enrichment (mint, status, data, fetched_at) VALUES (?, ?, ?, ?)',
@@ -132,6 +133,7 @@ export function openDb(path: string) {
       return insert.run(e.mint, term, e.type, e.name, e.symbol, e.pool, e.timestamp).changes === 1;
     },
     listMatches: () => select.all(),
+    matchTerms: (mint: string): string[] => termsByMint.all(mint).map((row: any) => row.term),
     getMatchByMint: (mint: string) => matchByMint.get(mint),
     upsertCreator(c: Pick<Creator, 'wallet' | 'name' | 'tickers' | 'xHandle'>, now: number): Creator {
       upsert.run(c.wallet, c.name, JSON.stringify(c.tickers), c.xHandle, now, now);

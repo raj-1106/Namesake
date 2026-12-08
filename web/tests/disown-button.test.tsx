@@ -92,3 +92,22 @@ test("a server on the same cluster leaves signing on", async () => {
   );
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("an empty wallet is told why, and is not asked to sign", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ cluster: "devnet" }));
+  Object.assign(client, {
+    rpc: { getBalance: () => ({ send: async () => ({ value: BigInt(0) }) }) },
+  });
+  await openPanel("http://api.test");
+
+  await vi.waitFor(() =>
+    expect(button("Sign and record").disabled).toBe(false)
+  );
+  fireEvent.click(button("Sign and record"));
+
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "needs about 0.001 SOL on Solana devnet"
+  );
+  screen.getByRole("link", { name: "faucet.solana.com" });
+  expect(signTransaction).not.toHaveBeenCalled();
+});

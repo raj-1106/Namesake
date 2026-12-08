@@ -30,14 +30,27 @@ import { TxLink } from "./tx-link";
 import { UnverifiedBadge } from "./unverified-badge";
 
 type State =
-  | { step: "idle" | "confirm" | "waiting" | "sending" | "rejected" | "failed" }
+  | {
+      step:
+        | "idle"
+        | "confirm"
+        | "waiting"
+        | "sending"
+        | "rejected"
+        | "failed"
+        | "nofunds";
+    }
   | { step: "unconfirmed" | "checking"; signature: Signature }
   | { step: "recorded"; disown: Disown };
 
 const ERRORS = {
   rejected: "You cancelled in your wallet. Nothing was recorded.",
   failed: "The transaction failed. The coin is not marked as disowned.",
+  nofunds: `Your wallet needs about 0.001 SOL on Solana ${cluster === "devnet" ? "devnet" : "mainnet"} to pay the network fee. Nothing was signed or recorded.`,
 };
+
+// Covers the fee and the balance a wallet must keep to stay open.
+const MIN_LAMPORTS = BigInt(1_000_000);
 
 export function DisownButton({
   mint,
@@ -127,6 +140,16 @@ export function DisownButton({
       return;
     }
     setState({ step: "waiting" });
+    try {
+      const { value } = await client.rpc.getBalance(signer.address).send();
+      if (value < MIN_LAMPORTS) {
+        setState({ step: "nofunds" });
+        return;
+      }
+    } catch (error) {
+      // Not knowing the balance is no reason to block signing.
+      console.error(error);
+    }
     let signature: Signature | undefined;
     try {
       const { context } = await client.signTransaction(
@@ -315,11 +338,27 @@ export function DisownButton({
         </div>
       )}
 
-      {(state.step === "rejected" || state.step === "failed") && (
+      {(state.step === "rejected" ||
+        state.step === "failed" ||
+        state.step === "nofunds") && (
         <div className="space-y-2">
           <p role="alert" className="text-destructive">
             {ERRORS[state.step]}
           </p>
+          {state.step === "nofunds" && cluster === "devnet" && (
+            <p>
+              Test SOL is free at{" "}
+              <a
+                href="https://faucet.solana.com"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                faucet.solana.com
+              </a>
+              .
+            </p>
+          )}
           <Button
             type="button"
             variant="outline"
