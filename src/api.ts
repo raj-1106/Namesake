@@ -1,0 +1,297 @@
+import { createServer as createHttpServer } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
+import { isAddress, isSignature } from './base58.ts';
+import type { Db } from './db.ts';
+import type { VerifyResult } from './disown.ts';
+import { createBucket } from './enrich.ts';
+import type { Enricher } from './enrich.ts';
+import { normalize } from './match.ts';
+import { buildProfileMessage, verifyProfileSignature } from './profile-auth.ts';
+import type { Cluster, Creator, Enrichment, Match, MintReport, TokenInfoData } from './types.ts';
+
+const MAX_BODY_BYTES = 8 * 1024;
+// Seconds a tx_not_found answer is repeated without asking the RPC again.
+const NOT_FOUND_TTL = 5;
+// Seconds a signed profile message may differ from the server clock, and how long its nonce is kept.
+const MAX_MESSAGE_AGE = 300;
+const NONCE_TTL = 600;
+// At this many addresses, those idle long enough to have a full bucket again are forgotten, else the least recently used.
+const MAX_PUT_BUCKETS = 1000;
+
+const VERIFY_MESSAGES = {
+  tx_not_found: 'Transaction not found',
+  not_a_disown: 'Transaction is not a disown',
+  rpc_unavailable: 'Solana RPC is unavailable, try again',
+};
+
+export interface ServerOptions {
+  db: Db;
+  enricher: Enricher;
+  verifyDisown: (signature: string) => Promise<VerifyResult>;
+  cluster: Cluster;
+  webOrigin: string;
+  onCreatorChange: (creator: Creator) => void;
+  now: () => number;
+  rpcCallsPerMin: number;
+  /** Profile changes allowed per client address. */
+  profilePutsPerMin?: number;
+  /** Reverse proxies in front of the server whose X-Forwarded-For entries are trusted. */
+  trustProxyHops?: number;
+}
+
+class HttpError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const notFound = () => new HttpError(404, 'not_found', 'Not found');
+const invalidBody = (message: string) => new HttpError(400, 'invalid_body', message);
+const verifyError = (status: number, code: keyof typeof VERIFY_MESSAGES) =>
+  new HttpError(status, code, VERIFY_MESSAGES[code]);
+// A shorter term would match far too many tokens.
+const tooShort = (term: string) => [...normalize(term)].length < 2;
+
+async function readJson(req: IncomingMessage): Promise<any> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  // An oversized body is still drained, so the client can read the error.
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+  }
+  if (size > MAX_BODY_BYTES) throw invalidBody('Body is too large');
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString());
+  } catch {
+    throw invalidBody('Body is not valid JSON');
+  }
+}
+
+function parseProfile(body: any): Pick<Creator, 'name' | 'tickers' | 'xHandle'> {
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  if (name.length < 1 || name.length > 64) throw invalidBody('name must be 1-64 characters');
+  // U+200C and U+200D are needed by some scripts. The Hangul fillers count as letters but show nothing.
+  if (
+    !/^[\p{L}\p{M}\p{N}\p{Zs}\p{P}\p{S}\u200C\u200D]+$/u.test(name) ||
+    /[\u115F\u1160\u3164\uFFA0]/u.test(name) ||
+    !/[\p{L}\p{N}]/u.test(name)
+  ) {
+    throw invalidBody('name must contain a letter or digit and no control or invisible characters');
+  }
+  if (tooShort(name)) throw invalidBody('name must have at least 2 letters or digits');
+
+  if (!Array.isArray(body.tickers) || body.tickers.length > 10) throw invalidBody('tickers must be a list of up to 10');
+  const tickers = body.tickers.map((t: unknown) => {
+    const ticker = typeof t === 'string' ? t.trim().replace(/^\$+/, '').trim() : '';
+    if (ticker.length < 1 || ticker.length > 16) throw invalidBody('each ticker must be 1-16 characters');
+    if (!/^[\p{L}\p{N}]+$/u.test(ticker)) throw invalidBody('each ticker must be letters and digits only');
+    if (tooShort(ticker)) throw invalidBody('each ticker must have at least 2 letters or digits');
+    return ticker;
+  });
+
+  const xHandle = typeof body.xHandle === 'string' ? body.xHandle.trim().replace(/^@+/, '').trim() : '';
+  if (!/^[A-Za-z0-9_]{1,15}$/.test(xHandle)) throw invalidBody('xHandle must be 1-15 letters, digits or _');
+
+  return { name, tickers, xHandle };
+}
+
+function parseAuth(body: any): { nonce: string; issuedAt: number; signature: string } {
+  const { nonce, issuedAt, signature } = body;
+  if (typeof nonce !== 'string' || !/^[A-Za-z0-9]{16,64}$/.test(nonce)) {
+    throw invalidBody('nonce must be 16-64 letters or digits');
+  }
+  if (!Number.isSafeInteger(issuedAt)) throw invalidBody('issuedAt must be an integer unix time in seconds');
+  if (typeof signature !== 'string' || !isSignature(signature)) {
+    throw invalidBody('signature must be a base58 ed25519 signature');
+  }
+  return { nonce, issuedAt, signature };
+}
+
+// Rows cached before these keys existed lack them.
+const ENRICHMENT_DEFAULTS: Partial<Enrichment> = {
+  buys24h: null,
+  sells24h: null,
+  devSells7d: null,
+  devSoldUsd7d: null,
+  devLastSellTx: null,
+  devLastSellAt: null,
+  devSellsAtLeast: false,
+};
+
+function toEnrichment(data: TokenInfoData | null): Enrichment | null {
+  if (!data) return null;
+  const { name, symbol, ...enrichment } = data;
+  return { ...ENRICHMENT_DEFAULTS, ...enrichment };
+}
+
+function address(value: string): string {
+  if (!isAddress(value)) throw new HttpError(400, 'invalid_address', 'Not a valid Solana address');
+  return value;
+}
+
+/** An Origin header has no trailing slash, so the configured one must not either. */
+export const trimOrigin = (origin: string): string => origin.replace(/\/+$/, '');
+
+export function createServer(opts: ServerOptions): Server {
+  const { db, enricher, verifyDisown, cluster, webOrigin, onCreatorChange, now, rpcCallsPerMin, profilePutsPerMin = 10, trustProxyHops = 0 } = opts;
+  const takeRpcCall = createBucket(rpcCallsPerMin, now);
+  const notFoundUntil = new Map<string, number>(); // signature -> expiry
+  const putBuckets = new Map<string, { take: () => boolean; seen: number }>(); // client address -> bucket
+
+  // Each trusted proxy appends one entry, so anything further left is whatever the client sent.
+  function clientIp(req: IncomingMessage): string {
+    const forwarded = trustProxyHops > 0 ? req.headers['x-forwarded-for'] : undefined;
+    const entries = forwarded ? String(forwarded).split(',') : [];
+    return entries[entries.length - trustProxyHops]?.trim() || (req.socket.remoteAddress ?? '');
+  }
+
+  function takePut(ip: string): boolean {
+    let bucket = putBuckets.get(ip);
+    if (!bucket) {
+      if (putBuckets.size >= MAX_PUT_BUCKETS) {
+        for (const [key, { seen }] of putBuckets) if (now() - seen >= 60) putBuckets.delete(key);
+        if (putBuckets.size >= MAX_PUT_BUCKETS) putBuckets.delete(putBuckets.keys().next().value!);
+      }
+      bucket = { take: createBucket(profilePutsPerMin, now), seen: now() };
+    }
+    // Re-inserted on each use, so the first key is the least recently used.
+    putBuckets.delete(ip);
+    putBuckets.set(ip, bucket);
+    bucket.seen = now();
+    return bucket.take();
+  }
+
+  function requireCreator(wallet: string): Creator {
+    const creator = db.getCreator(wallet);
+    if (!creator) throw notFound();
+    return creator;
+  }
+
+  function creatorMatches(creator: Creator): Match[] {
+    const watched = new Set([creator.name, ...creator.tickers, creator.xHandle].map(normalize));
+    const byMint = new Map<string, Match>();
+    for (const row of db.listMatches() as any[]) {
+      if (byMint.has(row.mint) || !watched.has(normalize(row.term))) continue;
+      byMint.set(row.mint, {
+        mint: row.mint,
+        term: row.term,
+        eventType: row.event_type,
+        name: row.name,
+        symbol: row.symbol,
+        pool: row.pool,
+        createdAt: row.created_at,
+        enrichment: toEnrichment(enricher.cached(row.mint)),
+        disown: db.getDisown(row.mint, creator.wallet, cluster),
+      });
+    }
+    return [...byMint.values()];
+  }
+
+  async function mintReport(mint: string): Promise<MintReport> {
+    const info = await enricher.get(mint);
+    const match: any = db.getMatchByMint(mint);
+    return {
+      mint,
+      name: match?.name ?? info?.name ?? null,
+      symbol: match?.symbol ?? info?.symbol ?? null,
+      seen: match !== undefined,
+      enrichment: toEnrichment(info),
+      disowns: db.listDisowns(mint, cluster),
+    };
+  }
+
+  async function recordDisown(signature: unknown): Promise<[number, unknown]> {
+    if (typeof signature !== 'string' || !isSignature(signature)) {
+      throw new HttpError(400, 'invalid_signature', 'Not a valid transaction signature');
+    }
+    const stored = db.getDisownBySignature(signature, cluster);
+    if (stored) return [200, stored];
+    if (now() < (notFoundUntil.get(signature) ?? 0)) throw verifyError(404, 'tx_not_found');
+    if (!takeRpcCall()) throw verifyError(503, 'rpc_unavailable');
+
+    const result = await verifyDisown(signature);
+    if (!result.ok) {
+      if (result.code === 'tx_not_found') {
+        for (const [key, expiry] of notFoundUntil) if (expiry <= now()) notFoundUntil.delete(key);
+        notFoundUntil.set(signature, now() + NOT_FOUND_TTL);
+      }
+      throw verifyError(result.status, result.code);
+    }
+    const { mint, wallet, memo, blockTime } = result;
+    const { disown, created } = db.insertDisown({ mint, wallet, memo, signature, cluster, blockTime: blockTime ?? now() });
+    return [created ? 201 : 200, disown];
+  }
+
+  async function route(req: IncomingMessage): Promise<[number, unknown]> {
+    const { method } = req;
+    const path = req.url!.split('?')[0];
+
+    if (method === 'GET' && path === '/api/health') return [200, { cluster }];
+    if (method === 'POST' && path === '/api/disowns') return recordDisown((await readJson(req))?.signature);
+
+    const creatorPath = /^\/api\/creators\/([^/]+)(\/matches)?$/.exec(path);
+    if (creatorPath) {
+      const [, wallet, matchesSuffix] = creatorPath;
+      if (method === 'GET') {
+        const creator = requireCreator(address(wallet));
+        return [200, matchesSuffix ? { matches: creatorMatches(creator) } : creator];
+      }
+      if (method === 'PUT' && !matchesSuffix) {
+        if (!takePut(clientIp(req))) {
+          throw new HttpError(429, 'rate_limited', 'Too many profile changes, try again in a minute');
+        }
+        address(wallet);
+        const body = await readJson(req);
+        const profile = parseProfile(body);
+        const { nonce, issuedAt, signature } = parseAuth(body);
+        if (Math.abs(now() - issuedAt) > MAX_MESSAGE_AGE) {
+          throw new HttpError(401, 'stale_message', 'The signed message has expired, sign again');
+        }
+        const { name, tickers, xHandle } = body; // as sent, not as stored
+        const message = buildProfileMessage({ site: webOrigin, cluster, wallet, name, tickers, xHandle, nonce, issuedAt });
+        if (!verifyProfileSignature(wallet, message, signature)) {
+          throw new HttpError(401, 'bad_signature', 'The signature does not match this wallet and profile');
+        }
+        if (!db.useNonce(wallet, nonce, issuedAt + NONCE_TTL, now())) {
+          throw new HttpError(409, 'nonce_used', 'This signed message was already used, sign again');
+        }
+        // Checked after the body is read, so no other request can run between this and the write.
+        if (db.getCreator(wallet)?.handleVerified) {
+          throw new HttpError(409, 'creator_locked', 'This profile is verified. Ask the Namesake team to change it.');
+        }
+        const creator = db.upsertCreator({ wallet, ...profile }, now());
+        onCreatorChange(creator);
+        return [200, creator];
+      }
+    }
+
+    const mintPath = /^\/api\/mints\/([^/]+)$/.exec(path);
+    if (method === 'GET' && mintPath) return [200, await mintReport(address(mintPath[1]))];
+
+    throw notFound();
+  }
+
+  return createHttpServer(async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', webOrigin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') return void res.writeHead(204).end();
+
+    let status: number;
+    let body: unknown;
+    try {
+      [status, body] = await route(req);
+    } catch (e) {
+      const known = e instanceof HttpError;
+      if (!known) console.error(e);
+      status = known ? e.status : 500;
+      body = { error: known ? { code: e.code, message: e.message } : { code: 'internal', message: 'Internal error' } };
+    }
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  });
+}

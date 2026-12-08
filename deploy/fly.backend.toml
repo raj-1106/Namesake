@@ -1,0 +1,48 @@
+# Backend: one always-on Machine with one volume. Deploy command: deploy/DEPLOY.md.
+# Replace both app names (here and in fly.web.toml); *.fly.dev names are global.
+app = "namesake-api"
+primary_region = "iad"
+
+# Non-secret settings. COINGECKO_API_KEY (and a keyed SOLANA_RPC_URL) go in `fly secrets`.
+[env]
+  PORT = "8787"
+  # Exact web origin, no trailing slash.
+  WEB_ORIGIN = "https://namesake-web.fly.dev"
+  # devnet or mainnet-beta; must match fly.web.toml.
+  SOLANA_CLUSTER = "devnet"
+  COINGECKO_CALLS_PER_MIN = "30"
+  COINGECKO_PUBLIC_CALLS_PER_MIN = "15"
+  RPC_CALLS_PER_MIN = "60"
+  # Fly appends "<client>, <app IP>" to X-Forwarded-For. Becomes 3 if another proxy or CDN is added in front.
+  TRUST_PROXY_HOPS = "2"
+
+[mounts]
+  source = "namesake_data"
+  destination = "/data"
+  snapshot_retention = 30
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # The listener must never sleep.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "20s"
+
+  [http_service.http_options.response.headers]
+    Strict-Transport-Security = "max-age=31536000"
+    X-Content-Type-Options = "nosniff"
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

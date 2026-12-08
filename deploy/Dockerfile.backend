@@ -1,0 +1,10 @@
+# Build context: repo root. Only the files copied here enter the image (no .env, no database).
+FROM node:24-slim
+ENV NODE_ENV=production
+WORKDIR /app
+COPY package.json ./
+COPY src ./src
+COPY deploy/backup.mjs ./
+# The app opens ./namesake.db, so the working directory is the volume mount.
+WORKDIR /data
+CMD ["node", "/app/src/main.ts"]

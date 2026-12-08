@@ -1,0 +1,136 @@
+{
+  "data": [
+    {
+      "id": "solana_FNdJpsNgWFAjFTSFJroNYUbxZBjdchAVpR3bm6NdJ92r",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "0.000001816923662",
+        "base_token_price_native_currency": "0.0000000282165456382514",
+        "quote_token_price_usd": "64.392136631851182524519875547272414335588389238",
+        "quote_token_price_native_currency": "1.0",
+        "base_token_price_quote_token": "0.00000002821654564",
+        "quote_token_price_base_token": "35440199.2653687",
+        "address": "FNdJpsNgWFAjFTSFJroNYUbxZBjdchAVpR3bm6NdJ92r",
+        "name": "EB$ / SOL",
+        "pool_created_at": "2026-12-04T17:29:10Z",
+        "token_price_usd": "0.000001816923662",
+        "fdv_usd": "3633.847324",
+        "market_cap_usd": null,
+        "price_change_percentage": {
+          "m5": "0.47",
+          "m15": "0.472",
+          "m30": "0.472",
+          "h1": "0.47",
+          "h6": "0.47",
+          "h24": "0.47"
+        },
+        "transactions": {
+          "m5": {
+            "buys": 5,
+            "sells": 3,
+            "buyers": 3,
+            "sellers": 2,
+            "unique_traders": 3
+          },
+          "m15": {
+            "buys": 5,
+            "sells": 3,
+            "buyers": 3,
+            "sellers": 2,
+            "unique_traders": 3
+          },
+          "m30": {
+            "buys": 5,
+            "sells": 3,
+            "buyers": 3,
+            "sellers": 2,
+            "unique_traders": 3
+          },
+          "h1": {
+            "buys": 5,
+            "sells": 3,
+            "buyers": 3,
+            "sellers": 2,
+            "unique_traders": 3
+          },
+          "h6": {
+            "buys": 5,
+            "sells": 3,
+            "buyers": 3,
+            "sellers": 2,
+            "unique_traders": 3
+          },
+          "h24": {
+            "buys": 5,
+            "sells": 3,
+            "buyers": 3,
+            "sellers": 2,
+            "unique_traders": 3
+          }
+        },
+        "volume_usd": {
+          "m5": "63.0988068286",
+          "m15": "63.0988068286",
+          "m30": "63.0988068286",
+          "h1": "63.0988068286",
+          "h6": "63.0988068286",
+          "h24": "63.0988068286"
+        },
+        "reserve_in_usd": "1442.1029"
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump",
+            "type": "token"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_So11111111111111111111111111111111111111112",
+            "type": "token"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun",
+            "type": "dex"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "id": "solana_C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump",
+      "type": "token",
+      "attributes": {
+        "address": "C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump",
+        "name": "EB$",
+        "symbol": "EB$",
+        "decimals": 6,
+        "image_url": "https://assets.geckoterminal.com/7a1fg7v78j67biqe7g94v8zt1b1y",
+        "coingecko_coin_id": null
+      }
+    },
+    {
+      "id": "solana_So11111111111111111111111111111111111111112",
+      "type": "token",
+      "attributes": {
+        "address": "So11111111111111111111111111111111111111112",
+        "name": "Wrapped SOL",
+        "symbol": "SOL",
+        "decimals": 9,
+        "image_url": "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989",
+        "coingecko_coin_id": "wrapped-solana"
+      }
+    },
+    {
+      "id": "pump-fun",
+      "type": "dex",
+      "attributes": {
+        "name": "Pump.fun"
+      }
+    }
+  ]
+}

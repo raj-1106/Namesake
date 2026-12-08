@@ -1,0 +1,23 @@
+# Build context: web/. Only the files copied here enter the image (no .env files).
+FROM node:24-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY next.config.ts tsconfig.json postcss.config.mjs empty-module.js ./
+COPY app ./app
+COPY components ./components
+COPY lib ./lib
+COPY public ./public
+
+# Inlined into the bundle by `next build`.
+ARG NEXT_PUBLIC_API_BASE_URL
+ARG NEXT_PUBLIC_SOLANA_CLUSTER
+ARG NEXT_PUBLIC_SOLANA_RPC_URL
+ARG NEXT_PUBLIC_SITE_URL
+# An empty API URL would silently ship the sample-data demo.
+RUN test -n "$NEXT_PUBLIC_API_BASE_URL" && test -n "$NEXT_PUBLIC_SITE_URL" && test -n "$NEXT_PUBLIC_SOLANA_CLUSTER"
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+ENV NODE_ENV=production
+CMD ["node_modules/.bin/next", "start", "-p", "3000"]
