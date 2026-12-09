@@ -411,6 +411,21 @@ export function DisownButton({
             <Ban aria-hidden className="size-4" />
             Disowned <span aria-hidden>·</span>{" "}
             <TxLink signature={recorded.signature}>view transaction</TxLink>
+            {!sampleMode && (
+              <>
+                <span aria-hidden>·</span>
+                <a
+                  data-testid="share-on-x-row"
+                  href={shareUrl(mint)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-11 items-center gap-1 underline underline-offset-4"
+                >
+                  Share on X
+                  <ExternalLink aria-hidden className="size-4" />
+                </a>
+              </>
+            )}
           </p>
         )}
         {state.step === "waiting" && (

@@ -349,3 +349,24 @@ test("a live disown on mainnet shares without the devnet wording", async () => {
   expect(sharedText().searchParams.get("text")).not.toContain("devnet");
   expect(screen.queryByTestId("devnet-notice")).toBeNull();
 });
+
+test("an already disowned coin offers a share link in its row", async () => {
+  vi.resetModules();
+  vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "https://api.example");
+  vi.stubEnv("NEXT_PUBLIC_SOLANA_CLUSTER", "mainnet-beta");
+  stubApi(SHOWN, 200, "mainnet-beta");
+  const { DisownButton } =
+    await import("../app/components/namesake/disown-button");
+  render(
+    <DisownButton
+      mint="mint"
+      disown={{ signature: "sig", memo: "namesake:disown:mint" } as never}
+      creator={CREATOR}
+    />
+  );
+  const href = screen.getByTestId("share-on-x-row").getAttribute("href") ?? "";
+  expect(href.startsWith("https://x.com/intent/tweet?text=")).toBe(true);
+  expect(new URL(href).searchParams.get("url")).toBe(
+    `${window.location.origin}/mint/mint`
+  );
+});

@@ -52,21 +52,13 @@ This describes the code in this repository. Parts of it are not on the live site
 
 ## Screenshots
 
-All screenshots show **sample data**: the names, coins and transactions are made up. All four are outdated: none of them shows the site footer now on every page. Two also show the previous design, as noted. They also predate the current layout of the landing, creator and matches pages.
+Taken from the live site on 9 December 2026. The coin page is a **real mainnet coin**: a demo coin the developer launched under their own name, then disowned. The landing and check pages show no coin data. The "What you will see" cards on the check page are made up and labelled as such.
 
-![Landing page with a box to paste a coin address](docs/screenshots/landing.png)
+![Landing page with a box to paste a coin address](docs/screenshots/mainnet-landing.png)
 
-*Previous design: an unverified disown is no longer the amber headline.*
+![Coin page: Raj Lathigra says this coin is not theirs, signed by a wallet and confirmed on X by the team, with CoinGecko coin facts](docs/screenshots/mainnet-coin-verified.png)
 
-![Previous design of the coin page, with an unverified disown as the headline](docs/screenshots/coin-unverified.png)
-
-<div align="center">
-<img src="docs/screenshots/coin-verified-phone.png" alt="Coin page with a verified disown, on a phone" width="280">
-&nbsp;&nbsp;
-<img src="docs/screenshots/disown-confirm-phone.png" alt="Previous design of the disown confirmation on the creator matches page, on a phone" width="280">
-</div>
-
-<p align="center"><em>Left: a verified disown. Right: previous design, without the "would fans see this" check or the paste-an-address box.</em></p>
+![Check page with a box to paste a coin address and made-up examples of what you will see](docs/screenshots/mainnet-check.png)
 
 ## What is live today
 
