@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckForm } from "../components/namesake/check-form";
+import { ExampleResults } from "../components/namesake/example-results";
 import { sampleMode } from "../lib/cluster";
 import { SAMPLE_MINTS } from "../lib/namesake";
 
@@ -16,7 +17,8 @@ export default function CheckPage() {
       <div className="space-y-1">
         <h1 className="poster text-4xl sm:text-6xl">Check a coin</h1>
         <p className="text-muted-foreground">
-          See whether the real person has disowned a coin.
+          Paste a coin address to see if someone has publicly said it isn&apos;t
+          theirs.
         </p>
       </div>
       <Card className="shadow-sm [--card-spacing:--spacing(5)]">
@@ -24,6 +26,7 @@ export default function CheckPage() {
           <CheckForm />
         </CardContent>
       </Card>
+      <ExampleResults />
       <div className="space-y-1 rounded-xl border border-border bg-muted p-5 text-base">
         <h2 className="poster text-2xl">Where do I find the address?</h2>
         <p className="text-muted-foreground">

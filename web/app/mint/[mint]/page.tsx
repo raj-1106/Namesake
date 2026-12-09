@@ -16,6 +16,8 @@ import { TxLink } from "../../components/namesake/tx-link";
 import { UnverifiedBadge } from "../../components/namesake/unverified-badge";
 import {
   INVALID_MINT_MESSAGE,
+  NO_DISOWN_BODY,
+  NO_DISOWN_TITLE,
   UNVERIFIED_BODY,
   UNVERIFIED_BODY_MANY,
   UNVERIFIED_TITLE,
@@ -308,10 +310,9 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
       className={NEUTRAL}
       icon={CircleDashed}
       footer={SAFETY_LINE}
-      title="No one has disowned this coin."
+      title={NO_DISOWN_TITLE}
     >
-      That doesn&apos;t make it real. A fake only gets disowned if its creator
-      knows about it and signs.
+      {NO_DISOWN_BODY}
     </Panel>
   );
 }
