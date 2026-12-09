@@ -13,9 +13,11 @@ import { INVALID_MINT_MESSAGE } from "../../lib/copy";
 export function CheckForm({
   submitLabel = "Check",
   stacked,
+  secondary,
 }: {
   submitLabel?: string;
   stacked?: boolean;
+  secondary?: boolean;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -62,7 +64,12 @@ export function CheckForm({
         <Button
           type="submit"
           disabled={isPending}
-          className={cn("h-14 px-6 text-base", stacked && "w-full")}
+          variant={secondary ? "outline" : "default"}
+          className={
+            secondary
+              ? "h-11 self-center px-5"
+              : cn("h-14 px-6 text-base", stacked && "w-full")
+          }
         >
           {isPending ? (
             <LoaderCircle aria-hidden className="motion-safe:animate-spin" />

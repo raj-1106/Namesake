@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, AtSign, KeyRound, PenLine, Radar } from "lucide-react";
+import { ArrowRight, AtSign, KeyRound, PenLine, Wallet } from "lucide-react";
 import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -8,40 +8,32 @@ import { CheckForm } from "./components/namesake/check-form";
 
 const STEPS = [
   {
-    title: "Watch your name",
+    title: "Connect wallet",
+    icon: Wallet,
+    text: "Connect a Solana wallet.",
+  },
+  {
+    title: "Add your name",
     icon: AtSign,
-    text: "Add your name, ticker variants, and X handle.",
+    text: "Add your name, tickers and X handle. Signing is free.",
   },
   {
-    title: "Get matched",
-    icon: Radar,
-    text: "We detect new Solana coins that use your name.",
-  },
-  {
-    title: "Disown it",
+    title: "Disown fakes",
     icon: PenLine,
-    text: "Sign one transaction. The record stays onchain.",
+    text: "We match new coins. Disown a fake with one transaction that stays onchain.",
   },
 ];
 
-const CTA = "h-14 w-full px-8 text-base sm:w-auto sm:min-w-52";
+const CTA = "h-14 w-full gap-2 px-8 text-base sm:w-auto sm:min-w-52";
 const ICON_TILE =
   "grid size-12 place-items-center rounded-lg border border-border bg-muted text-primary";
 
-function Actions() {
+function ProtectButton() {
   return (
-    <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row">
-      <Link href="/creator" className={cn(buttonVariants(), CTA, "gap-2")}>
-        I&apos;m a Creator
-        <ArrowRight aria-hidden />
-      </Link>
-      <Link
-        href="/check"
-        className={cn(buttonVariants({ variant: "outline" }), CTA)}
-      >
-        Check a coin
-      </Link>
-    </div>
+    <Link href="/creator" className={cn(buttonVariants(), CTA)}>
+      Protect my name
+      <ArrowRight aria-hidden />
+    </Link>
   );
 }
 
@@ -49,8 +41,8 @@ export default function Home() {
   return (
     <div className="-mt-8 space-y-20 pb-8 sm:-mt-12 sm:space-y-28">
       <section className="-mx-4 overflow-hidden bg-linear-to-b from-transparent to-(--sky)">
-        <div className="mx-auto grid max-w-5xl gap-5 px-4 pt-6 sm:gap-8 sm:pt-16 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-12">
-          <div className="space-y-3 text-center sm:space-y-4 lg:text-left">
+        <div className="mx-auto max-w-2xl space-y-8 px-4 pt-6 text-center sm:space-y-12 sm:pt-16">
+          <div className="space-y-3 sm:space-y-4">
             <h1 className="poster text-6xl leading-none sm:text-8xl">
               Namesake
             </h1>
@@ -58,29 +50,27 @@ export default function Home() {
               <span className="block">Say my name.</span>{" "}
               <span className="block text-primary">Then disown the fake.</span>
             </p>
-            <p className="mx-auto max-w-md text-base sm:text-lg lg:mx-0">
+            <p className="mx-auto max-w-md text-base sm:text-lg">
               Someone launched a coin using your name or handle. Say publicly,
               onchain, that it isn&apos;t yours.
             </p>
+            <div className="space-y-3 pt-2">
+              <ProtectButton />
+              <p className="text-sm text-muted-foreground">
+                Setup is free. A disown is a Solana transaction with a small
+                network fee.
+              </p>
+            </div>
           </div>
-          <Card className="mx-auto w-full max-w-md text-left shadow-sm [--card-spacing:--spacing(5)]">
-            <CardContent className="space-y-4">
-              <CheckForm submitLabel="Check a coin" stacked />
+          <Card className="mx-auto w-full max-w-sm text-left shadow-sm [--card-spacing:--spacing(4)]">
+            <CardContent className="space-y-3">
+              <h2 className="font-heading text-xl font-semibold">
+                Just checking a coin?
+              </h2>
+              <CheckForm submitLabel="Check a coin" stacked secondary />
               <p className="text-center text-sm text-muted-foreground">
                 Namesake does not tell you whether a coin is safe.
               </p>
-              <div className="border-t pt-4">
-                <Link
-                  href="/creator"
-                  className={cn(
-                    buttonVariants({ variant: "outline" }),
-                    "h-14 w-full gap-2 border-2 border-primary text-base font-semibold dark:border-primary"
-                  )}
-                >
-                  I&apos;m a Creator
-                  <ArrowRight aria-hidden />
-                </Link>
-              </div>
             </CardContent>
           </Card>
         </div>
@@ -128,16 +118,15 @@ export default function Home() {
               A signature proves a wallet, not a person.
             </p>
             <p className="border-t pt-4">
-              A disown shows as Unverified until we check, by hand, a post of
-              the wallet address from the creator&apos;s X account.
+              It shows as Unverified until we hand-check a post of the wallet
+              address from the creator&apos;s X account.
             </p>
             <p className="border-t pt-4">
-              The disown is a Memo transaction on Solana. It is public and you
-              can&apos;t delete it.
+              It is public on Solana and cannot be deleted.
             </p>
             <p className="border-t pt-4">
-              That X post is public too and links the wallet to you, so consider
-              a wallet used only for this.
+              That X post links the wallet to you, so consider a dedicated
+              wallet.
             </p>
           </CardContent>
         </Card>
@@ -147,11 +136,8 @@ export default function Home() {
           Ready to say it isn&apos;t yours?
         </h2>
         <div className="flex w-full justify-center px-4 sm:w-auto">
-          <Actions />
+          <ProtectButton />
         </div>
-        <p className="px-4 text-sm text-muted-foreground">
-          Namesake does not tell you whether a coin is safe.
-        </p>
       </section>
     </div>
   );

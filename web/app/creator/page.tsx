@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import useSWR from "swr";
 import { getBase58Decoder } from "@solana/kit";
 import {
   useConnectedWallet,
@@ -21,6 +22,7 @@ import { isWalletRejection } from "../lib/errors";
 import {
   ApiError,
   buildProfileMessage,
+  getCreator,
   registerCreator,
 } from "../lib/namesake";
 
@@ -48,6 +50,42 @@ export default function CreatorPage() {
   const [handle, setHandle] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [isPending, startTransition] = useTransition();
+
+  // A wallet with a saved profile goes to its matches; "?edit" fills the form.
+  // If this lookup fails, the blank form still works.
+  const address = connected?.account.address;
+  // One wallet's details must never be saved under another.
+  const [formWallet, setFormWallet] = useState(address);
+  if (address && address !== formWallet) {
+    setFormWallet(address);
+    if (formWallet) {
+      setName("");
+      setTickers("");
+      setHandle("");
+    }
+  }
+  useSWR(
+    !sampleMode && address ? (["creator", address] as const) : null,
+    ([, wallet]) => getCreator(wallet),
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+      // A deduped request skips onSuccess, which would leave "?edit" blank.
+      dedupingInterval: 0,
+      onSuccess: ({ data }) => {
+        if (!data) return;
+        if (!new URLSearchParams(window.location.search).has("edit")) {
+          router.replace("/creator/matches");
+          return;
+        }
+        // Never overwrite what has already been typed.
+        setName((typed) => typed || data.name);
+        setTickers((typed) => typed || data.tickers.join(", "));
+        setHandle((typed) => typed || data.xHandle);
+      },
+    }
+  );
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -139,50 +177,55 @@ export default function CreatorPage() {
       <Card className="overflow-visible shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(7)]">
         <CardContent>
           <form onSubmit={submit} noValidate className="space-y-6">
-            <Field
-              id="name"
-              label="Your name"
-              help="As fans know you."
-              error={errors.name}
-              value={name}
-              onChange={setName}
-              autoComplete="name"
-              maxLength={64}
-            />
-            <Field
-              id="tickers"
-              label="Ticker variants"
-              help="Short coin codes people might use. Separate with commas. $ is optional."
-              error={errors.tickers}
-              value={tickers}
-              onChange={setTickers}
-              placeholder="MQUELL, $MIRA"
-              autoCapitalize="characters"
-            />
-            <Field
-              id="handle"
-              label="X handle"
-              help="@ is optional."
-              error={errors.handle}
-              value={handle}
-              onChange={setHandle}
-              placeholder="mira_sample"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
+            <div className="space-y-3">
+              <h2 className="poster text-2xl">Step 1: Connect your wallet</h2>
+              <WalletButton className="w-full" />
+            </div>
+            <div className="space-y-6 border-t pt-6">
+              <h2 className="poster text-2xl">Step 2: Your details</h2>
+              <Field
+                id="name"
+                label="Your name"
+                help="As fans know you."
+                error={errors.name}
+                value={name}
+                onChange={setName}
+                autoComplete="name"
+                maxLength={64}
+              />
+              <Field
+                id="tickers"
+                label="Ticker variants"
+                help="Short coin codes people might use. Separate with commas. $ is optional."
+                error={errors.tickers}
+                value={tickers}
+                onChange={setTickers}
+                placeholder="MQUELL, $MIRA"
+                autoCapitalize="characters"
+              />
+              <Field
+                id="handle"
+                label="X handle"
+                help="@ is optional."
+                error={errors.handle}
+                value={handle}
+                onChange={setHandle}
+                placeholder="mira_sample"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
             <Alert role="note" className="bg-muted p-4">
               <Info aria-hidden />
               <AlertTitle>How you get verified</AlertTitle>
               <AlertDescription className="break-words">
-                Signing proves you control a wallet, not who you are. Post your
-                wallet address from @{parseHandle(handle) ?? "yourhandle"} and
-                we&apos;ll mark you verified by hand. That post is public and
-                links the wallet to you, so consider a wallet used only for
-                this.
+                Signing proves a wallet, not who you are. To be verified by
+                hand, post your wallet address from @
+                {parseHandle(handle) ?? "yourhandle"}. That post is public and
+                links the wallet to you, so consider a dedicated wallet.
               </AlertDescription>
             </Alert>
             <div className="space-y-4 border-t pt-6">
-              <WalletButton className="w-full" />
               {errors.wallet && !connected && (
                 <FormError>{errors.wallet}</FormError>
               )}
@@ -197,7 +240,7 @@ export default function CreatorPage() {
                 disabled={isPending}
                 className="h-14 w-full text-base"
               >
-                Show matches
+                Save and show matches
                 {isPending ? (
                   <LoaderCircle
                     aria-hidden

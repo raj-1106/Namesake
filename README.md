@@ -52,7 +52,7 @@ This describes the code in this repository. Parts of it are not on the live site
 
 ## Screenshots
 
-All screenshots show **sample data**: the names, coins and transactions are made up. All four are outdated: none of them shows the site footer now on every page. Two also show the previous design, as noted.
+All screenshots show **sample data**: the names, coins and transactions are made up. All four are outdated: none of them shows the site footer now on every page. Two also show the previous design, as noted. They also predate the current layout of the landing, creator and matches pages.
 
 ![Landing page with a box to paste a coin address](docs/screenshots/landing.png)
 
@@ -92,10 +92,10 @@ Checked on 8 December 2026. The table describes the deployed version.
 
 | Page | Purpose |
 |---|---|
-| `/` | Paste a coin address, or start as a creator |
+| `/` | **Protect my name** (to `/creator`) as the main action, with a secondary box to check a coin address |
 | `/check` | Check a coin |
-| `/creator` | Register what to watch, signed with a wallet |
-| `/creator/matches` | Matching coins, coin facts and the **Disown this mint** button, plus **Disown a coin by address** for coins that are not listed, such as ones launched before you registered |
+| `/creator` | Connect a wallet, enter your name, tickers and X handle, then **Save and show matches** (signed with the wallet) |
+| `/creator/matches` | Matching coins, coin facts and the **Disown this mint** button. Below the list, **Disown a coin by address** for coins that are not listed, such as ones launched before you registered |
 | `/mint/[mint]` | Public page: the verdict, who disowned the coin with transaction links, and coin facts. Unverified claims sit in a closed note |
 
 ## How Coingecko API is used

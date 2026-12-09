@@ -452,7 +452,7 @@ export function DisownButton({
             </div>
             {link && (
               <Link
-                href="/creator"
+                href="/creator?edit"
                 className="inline-flex h-11 items-center underline underline-offset-4"
               >
                 {link}

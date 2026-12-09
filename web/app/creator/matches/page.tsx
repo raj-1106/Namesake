@@ -138,7 +138,7 @@ export default function MatchesPage() {
           <p className="break-words text-base text-muted-foreground sm:text-lg">
             Watching: {[creator.name, ...creator.tickers].join(", ")}
           </p>
-          <Link href="/creator" className={LINK}>
+          <Link href="/creator?edit" className={LINK}>
             Edit
           </Link>
           <p className="text-sm font-medium">
@@ -152,7 +152,6 @@ export default function MatchesPage() {
         </div>
         <WalletButton className="w-full sm:w-72" />
       </div>
-      <DisownByAddress key={wallet} creator={creator} />
       {byMint.size === 0 ? (
         <div className="mx-auto max-w-md space-y-3 rounded-xl border border-border bg-card px-6 py-10 text-center shadow-sm">
           <Nameplate className="mx-auto h-24 w-40" />
@@ -161,7 +160,7 @@ export default function MatchesPage() {
             We haven&apos;t matched a coin. That is not a safety check. Check
             back later; we don&apos;t send alerts.
           </p>
-          <Link href="/creator" className={LINK}>
+          <Link href="/creator?edit" className={LINK}>
             Edit what we watch
           </Link>
         </div>
@@ -177,6 +176,7 @@ export default function MatchesPage() {
           ))}
         </div>
       )}
+      <DisownByAddress key={wallet} creator={creator} />
     </div>
   );
 }
