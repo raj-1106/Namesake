@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { DesertHorizon } from "./components/namesake/art";
 import { CheckForm } from "./components/namesake/check-form";
 import { DevnetNotice } from "./components/namesake/devnet-notice";
+import { TuneToggle } from "./components/namesake/tune-toggle";
 import { UnverifiedBadge } from "./components/namesake/unverified-badge";
 import { UNVERIFIED_BODY, UNVERIFIED_TITLE } from "./lib/copy";
 
@@ -75,6 +76,7 @@ export default function Home() {
                 Watch your name. When a match appears, disown it in one
                 signature.
               </p>
+              <TuneToggle />
               <DevnetNotice className="mx-auto max-w-sm rounded-lg border border-dashed border-foreground/40 bg-muted p-3 text-left">
                 Devnet test: records are written to Solana&apos;s test network
                 for now.
