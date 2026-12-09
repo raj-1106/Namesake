@@ -11,7 +11,7 @@ say publicly, onchain, that it isn't yours.
 
 [![Live app](https://img.shields.io/badge/app-live-d97706.svg)](https://whosknocking.vercel.app)
 [![License: MIT](https://img.shields.io/badge/license-MIT-d97706.svg)](LICENSE)
-[![Solana](https://img.shields.io/badge/Solana-devnet-1c1917.svg)](#how-solana-is-used)
+[![Solana](https://img.shields.io/badge/Solana-mainnet-1c1917.svg)](#how-solana-is-used)
 [![Node](https://img.shields.io/badge/Node-24%2B-1c1917.svg)](https://nodejs.org)
 [![Next.js](https://img.shields.io/badge/Next.js-16-1c1917.svg)](https://nextjs.org)
 
@@ -23,11 +23,11 @@ say publicly, onchain, that it isn't yours.
 
 ## Try it in 60 seconds
 
-**As a fan (no wallet):** open [this coin's page](https://whosknocking.vercel.app/mint/C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump), or paste any Solana coin address on the [home page](https://whosknocking.vercel.app).
+**As a fan (no wallet):** open [this coin's page](https://whosknocking.vercel.app/mint/76htLDkYf8psiHh8M115AyR43V8BpCrc6MiWxrvMpump) (a demo coin the developer launched under their own name, then disowned), or paste any Solana coin address on the [home page](https://whosknocking.vercel.app).
 
-**As a creator:** open [For creators](https://whosknocking.vercel.app/creator) with a wallet set to **devnet**, and sign the registration (free). Only tokens launched after you register are matched, so a common word gets results sooner. An older coin can be disowned by pasting its address. Disowning is a transaction and needs devnet SOL from [faucet.solana.com](https://faucet.solana.com).
+**As a creator:** open [For creators](https://whosknocking.vercel.app/creator) with a wallet set to **mainnet**, and sign the registration (free). Only tokens launched after you register are matched, so a common word gets results sooner. An older coin can be disowned by pasting its address. Disowning is a real transaction that costs a network fee (about 0.000005 SOL for the developer's own disown) and the record cannot be deleted.
 
-**Blink data:** [the action for the same coin](https://whosknocking.vercel.app/api/actions/mint/C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump).
+**Blink data:** [the action for the same coin](https://whosknocking.vercel.app/api/actions/mint/76htLDkYf8psiHh8M115AyR43V8BpCrc6MiWxrvMpump).
 
 ## What Namesake is
 
@@ -70,23 +70,22 @@ All screenshots show **sample data**: the names, coins and transactions are made
 
 ## What is live today
 
-Checked on 8 December 2026. The table describes the deployed version.
+Checked on 9 December 2026. The table describes the deployed version.
 
 | Piece | Evidence |
 |---|---|
 | Web app | [whosknocking.vercel.app](https://whosknocking.vercel.app) |
-| Backend (AWS EC2, HTTPS) | [`/api/health`](https://52-64-81-219.sslip.io/api/health) reports the network (devnet) and whether the token stream is live |
+| Backend (AWS EC2, HTTPS) | [`/api/health`](https://52-64-81-219.sslip.io/api/health) reports the network (mainnet-beta) and whether the token stream is live |
 | CoinGecko token stream | The deployed service is subscribed to Solana; `/api/health` showed the stream as live |
 | CoinGecko REST data | Token info, pools and wallet trades were read from live responses by this code's parsers |
 | Wallet and profile | A real wallet connected, signed the registration message, and the server stored the profile |
-| Disown | A [devnet transaction](https://explorer.solana.com/tx/E1H8uZhaQ7oiCkMPM5ZyZcgSbeUFJtzNv1EifDZkkAg6js6Rn8m3iaLGoRJDFA44JPXyZ2UyzkfKM584jqT3wip?cluster=devnet) from a real wallet was verified by the server and is listed as an unverified claim on [the coin's page](https://whosknocking.vercel.app/mint/5yF7LoDz6sz96J7d24VWzGhabLqhgPR5z3Hnp3Unpump) |
+| Disown | A [mainnet transaction](https://solscan.io/tx/SQc4i9UigXZo1oC5KTZMbhFATwF7ZWwSsYMX4xT1mnzYJmZnrJ5yyND6XjRzsnsgaSYZqH4mZ4EDK9U2wmCcWrr) signed by a real wallet disowns a demo coin the developer launched on pump.fun under their own name. The server verified it, and [the coin's page](https://whosknocking.vercel.app/mint/76htLDkYf8psiHh8M115AyR43V8BpCrc6MiWxrvMpump) shows it as a disown by Raj Lathigra, marked verified after the developer's [X post of the wallet address](https://x.com/LathigraRaj/status/2130628860802965708) was checked by hand. An earlier test disown ran on devnet |
 | Blink | The deployed action route returns a coin's disown status from the live backend. Its `actions.json` and GET response showed as Valid in an Actions inspector on 8 December, before the disown button was added |
 
 **Not done yet:**
 
-- No creator handle has been verified.
+- Only one creator is verified: the developer, for a demo coin they launched themselves. No outside creator has used Namesake yet, and it has not handled a fake launched by someone else.
 - The Blink, including its disown button, has not been tried in a Blink client. We have not confirmed that dial.to is currently available, or what X needs to unfurl it (possibly registration with Dialect).
-- Disowns run on devnet, while the coins being watched are mainnet coins. A devnet record is a test, not a public denial on the network where the coin trades.
 
 ## Web app pages
 
@@ -125,7 +124,7 @@ The REST client is adapted from Pre-sign Guard (see [Built during the hackathon]
 | Check before signing | `GET /api/mints/{mint}/disown-check?wallet=...` says whether fans would see the disown. Signing is blocked if the wallet has no profile, the coin does not match it, the check is unavailable or rate limited, or it is already disowned |
 | Sharing | A Blink at `/api/actions/mint/{mint}`, mapped by `/actions.json`. Its label and title never mention unverified claims; the description gives their count |
 | Blink disown | **Creators: disown this coin** (off in sample mode). After the same check, and a network comparison (see Network below), the route returns an unsigned version 0 Memo transaction for the posted account. The follow-up call to `/api/actions/mint/{mint}/recorded` records the signature through `POST /api/disowns`. Not tried in a Blink client |
-| Network | Devnet by default. The web app's Disown button stays off unless web and server report the same network. The Blink's POST likewise returns no transaction if they differ, or if the server's network cannot be read |
+| Network | The live deployment runs on mainnet-beta; a local run defaults to devnet. The web app's Disown button stays off unless web and server report the same network. The Blink's POST likewise returns no transaction if they differ, or if the server's network cannot be read |
 
 There is no custom onchain program, and the server holds no private key.
 

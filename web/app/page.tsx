@@ -149,8 +149,7 @@ export default function Home() {
             </section>
             <p className="text-sm text-muted-foreground">
               Unverified until the team checks that Mira posted this
-              wallet&apos;s address from her X account. No creator is verified
-              yet.
+              wallet&apos;s address from her X account.
             </p>
           </div>
         </div>
