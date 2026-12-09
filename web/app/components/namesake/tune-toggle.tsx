@@ -4,55 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-// A slow A-minor pentatonic pluck over a low drone, made in the browser.
-// No audio file: nothing to license. Off until the visitor taps.
-const NOTES = [220, 261.63, 329.63, 392, 329.63, 261.63, 196, 261.63];
-const STEP_MS = 900;
+// The audio file is not in the repo. It is served from NEXT_PUBLIC_TUNE_URL.
+// Without that setting there is no button. Off until the visitor taps.
+const TUNE_URL = process.env.NEXT_PUBLIC_TUNE_URL;
 
 export function TuneToggle() {
   const [on, setOn] = useState(false);
-  const stop = useRef<(() => void) | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
 
-  useEffect(() => () => stop.current?.(), []);
+  useEffect(() => () => audio.current?.pause(), []);
 
-  function start() {
-    const ctx = new AudioContext();
-    const master = ctx.createGain();
-    master.gain.value = 0.08;
-    master.connect(ctx.destination);
-
-    const drone = ctx.createOscillator();
-    drone.frequency.value = 110;
-    drone.connect(master);
-    drone.start();
-
-    let i = 0;
-    function pluck() {
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.value = NOTES[i++ % NOTES.length];
-      env.gain.setValueAtTime(0.9, ctx.currentTime);
-      env.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.6);
-      osc.connect(env).connect(master);
-      osc.start();
-      osc.stop(ctx.currentTime + 1.7);
-    }
-    pluck();
-    const timer = setInterval(pluck, STEP_MS);
-    stop.current = () => {
-      clearInterval(timer);
-      void ctx.close();
-    };
-  }
+  if (!TUNE_URL) return null;
 
   function toggle() {
-    if (on) {
-      stop.current?.();
-      stop.current = null;
-    } else {
-      start();
-    }
+    audio.current ??= Object.assign(new Audio(TUNE_URL), {
+      loop: true,
+      volume: 0.4,
+    });
+    if (on) audio.current.pause();
+    else void audio.current.play().catch(console.error);
     setOn(!on);
   }
 

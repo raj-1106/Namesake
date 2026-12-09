@@ -1,55 +1,48 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { TuneToggle } from "../app/components/namesake/tune-toggle";
 
-const created: { closed: boolean }[] = [];
+const played: string[] = [];
+let paused = 0;
 
-class FakeAudioContext {
-  currentTime = 0;
-  destination = {};
-  state = { closed: false };
-  constructor() {
-    created.push(this.state);
+class FakeAudio {
+  loop = false;
+  volume = 1;
+  constructor(public src: string) {}
+  async play() {
+    played.push(this.src);
   }
-  createGain() {
-    const node = {
-      gain: {
-        value: 0,
-        setValueAtTime() {},
-        exponentialRampToValueAtTime() {},
-      },
-      connect: (next: unknown) => next,
-    };
-    return node;
-  }
-  createOscillator() {
-    return {
-      frequency: { value: 0 },
-      type: "",
-      connect: (next: unknown) => next,
-      start() {},
-      stop() {},
-    };
-  }
-  async close() {
-    this.state.closed = true;
+  pause() {
+    paused++;
   }
 }
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  created.length = 0;
+  played.length = 0;
+  paused = 0;
 });
 
-test("the tune is off until tapped, and tapping again stops it", () => {
-  vi.stubGlobal("AudioContext", FakeAudioContext);
+async function load(url: string) {
+  vi.resetModules();
+  vi.stubEnv("NEXT_PUBLIC_TUNE_URL", url);
+  vi.stubGlobal("Audio", FakeAudio);
+  return (await import("../app/components/namesake/tune-toggle")).TuneToggle;
+}
+
+test("without a tune URL there is no button", async () => {
+  const TuneToggle = await load("");
   render(<TuneToggle />);
-  expect(created).toHaveLength(0);
-  const button = screen.getByRole("button", { name: "Play a tune" });
-  expect(button.getAttribute("aria-pressed")).toBe("false");
-  fireEvent.click(button);
-  expect(created).toHaveLength(1);
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("the tune plays only after a tap, and a second tap pauses it", async () => {
+  const TuneToggle = await load("https://media.example/tune.mp3");
+  render(<TuneToggle />);
+  expect(played).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Play a tune" }));
+  expect(played).toEqual(["https://media.example/tune.mp3"]);
   fireEvent.click(screen.getByRole("button", { name: "Sound on" }));
-  expect(created[0].closed).toBe(true);
+  expect(paused).toBeGreaterThan(0);
 });
