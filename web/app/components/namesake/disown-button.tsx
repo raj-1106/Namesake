@@ -5,9 +5,9 @@ import Link from "next/link";
 import {
   assertIsSendableTransaction,
   assertIsTransactionWithBlockhashLifetime,
+  getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
   isSolanaError,
-  sendAndConfirmTransactionFactory,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   type Signature,
 } from "@solana/kit";
@@ -237,6 +237,24 @@ export function DisownButton({
     }
   }
 
+  // Polls over HTTP: the WebSocket is not needed and can fail on its own.
+  async function confirmOverHttp(signature: Signature) {
+    for (let i = 0; i < 30; i++) {
+      const { value } = await client.rpc
+        .getSignatureStatuses([signature])
+        .send();
+      const status = value[0];
+      if (status?.err) throw new Error("Transaction failed on chain");
+      if (
+        status?.confirmationStatus === "confirmed" ||
+        status?.confirmationStatus === "finalized"
+      )
+        return;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    throw new Error("Not confirmed in time");
+  }
+
   // Signing and sending are separate calls so each step can be shown.
   async function signAndRecord() {
     if (sampleMode) {
@@ -273,10 +291,12 @@ export function DisownButton({
       assertIsTransactionWithBlockhashLifetime(transaction);
       setState({ step: "sending" });
       signature = getSignatureFromTransaction(transaction);
-      await sendAndConfirmTransactionFactory({
-        rpc: client.rpc,
-        rpcSubscriptions: client.rpcSubscriptions,
-      })(transaction, { commitment: "confirmed" });
+      await client.rpc
+        .sendTransaction(getBase64EncodedWireTransaction(transaction), {
+          encoding: "base64",
+        })
+        .send();
+      await confirmOverHttp(signature);
     } catch (error) {
       console.error(error);
       if (!signature) {

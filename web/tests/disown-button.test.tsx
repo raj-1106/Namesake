@@ -7,7 +7,7 @@ vi.mock("@solana/kit", async (importOriginal) => ({
   assertIsSendableTransaction: () => {},
   assertIsTransactionWithBlockhashLifetime: () => {},
   getSignatureFromTransaction: () => "liveSig",
-  sendAndConfirmTransactionFactory: () => async () => {},
+  getBase64EncodedWireTransaction: () => "wire",
 }));
 
 const signTransaction = vi.fn(async () => ({ context: { transaction: {} } }));
@@ -18,8 +18,13 @@ const client = {
   signTransaction,
   rpc: {
     getBalance: () => ({ send: async () => ({ value: BigInt(10 ** 9) }) }),
+    sendTransaction: () => ({ send: async () => "liveSig" }),
+    getSignatureStatuses: () => ({
+      send: async () => ({
+        value: [{ confirmationStatus: "confirmed", err: null }],
+      }),
+    }),
   },
-  rpcSubscriptions: {},
   memo: { instructions: { addMemo: () => ({}) } },
   wallet: { getState: () => state, subscribe: () => () => {} },
 };
@@ -284,6 +289,12 @@ async function disownLive(appCluster: string) {
   Object.assign(client, {
     rpc: {
       getBalance: () => ({ send: async () => ({ value: BigInt(10 ** 9) }) }),
+      sendTransaction: () => ({ send: async () => "liveSig" }),
+      getSignatureStatuses: () => ({
+        send: async () => ({
+          value: [{ confirmationStatus: "confirmed", err: null }],
+        }),
+      }),
     },
   });
   vi.stubGlobal("fetch", async (url: string) =>
