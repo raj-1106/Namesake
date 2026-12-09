@@ -111,8 +111,8 @@ const CHECKS: Record<
 function shareUrl(mint: string): string {
   const text =
     cluster === "devnet"
-      ? "I disowned a coin that used my name (Solana devnet test record). See what fans see:"
-      : "I disowned a coin that used my name. See what fans see:";
+      ? "Said. Disowned.\n\nI left a public record that this coin isn't mine (Solana devnet test record):"
+      : "Said. Disowned.\n\nI left a public record that this coin isn't mine:";
   return `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${window.location.origin}/mint/${mint}`)}`;
 }
 

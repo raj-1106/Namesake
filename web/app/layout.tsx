@@ -25,7 +25,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Namesake",
+  title: "Namesake: Say my name.",
   description:
     "See when a coin uses your name, and say publicly that it is not yours.",
   icons: {
