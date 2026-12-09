@@ -20,9 +20,11 @@ const WALLET_CHAINS: Record<ClusterMoniker, `solana:${string}`> = {
   mainnet: "solana:mainnet",
 };
 
-// Optional replacement for the public RPC; the websocket URL follows it.
+// Optional replacement for the public RPC.
 const ENV_RPC_URL = process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
-const ENV_WS_URL = ENV_RPC_URL?.replace(/^http/, "ws");
+// Separate from the RPC URL: a provider's WebSocket address is not always its
+// HTTP address with the scheme changed. Without it, the public one is used.
+const ENV_WS_URL = process.env.NEXT_PUBLIC_SOLANA_WS_URL;
 
 export function createAppClient(cluster: ClusterMoniker) {
   return createClient()

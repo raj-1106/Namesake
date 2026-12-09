@@ -145,6 +145,7 @@ Import the repository with **Root Directory** `web`, then set:
 | `NEXT_PUBLIC_SOLANA_CLUSTER` | `devnet`, the same as the backend |
 | `NEXT_PUBLIC_SITE_URL` | the web app's origin, the same as `WEB_ORIGIN` |
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | optional; the value is visible to everyone |
+| `NEXT_PUBLIC_SOLANA_WS_URL` | optional WebSocket address for balance updates and confirming a disown; empty uses the public one. Not derived from the RPC URL, because a provider's WebSocket address can differ |
 | `NAMESAKE_PROXY_KEY` | the same value as the backend's; server-only, so never give it a `NEXT_PUBLIC_` prefix |
 
 A changed variable applies only to new deployments, so redeploy after changing one. The `NEXT_PUBLIC_` values are built into the app and visible to everyone. The CoinGecko key does not belong on Vercel.
