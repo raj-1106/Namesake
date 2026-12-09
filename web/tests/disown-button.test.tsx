@@ -92,7 +92,7 @@ test("sample mode simulates signing and never touches the wallet", async () => {
   fireEvent.click(button("Simulate signing (sample)"));
 
   const recorded = await screen.findByTestId("disown-recorded");
-  expect(recorded.textContent).toContain("Disowned (simulated).");
+  expect(recorded.textContent).toContain("Said. Disowned. (Simulated.)");
   expect(recorded.textContent).toContain("Nothing was signed or sent.");
   expect(recorded.textContent).toContain("namesake:disown:");
   expect(screen.queryByTestId("share-on-x")).toBeNull();
@@ -318,7 +318,7 @@ function sharedText(): URL {
 
 test("a live disown on devnet offers a share link that says it is a test record", async () => {
   const recorded = await disownLive("devnet");
-  expect(recorded.textContent).toContain("Disowned.");
+  expect(recorded.textContent).toContain("Said. Disowned.");
   expect(recorded.textContent).toContain("namesake:disown:mint");
   expect(
     screen.getByRole("link", { name: "See what fans see" }).getAttribute("href")

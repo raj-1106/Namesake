@@ -17,6 +17,9 @@ test("the check page shows both kinds of result, labelled as made up", async () 
   expect(examples.textContent).toContain("We haven't confirmed who.");
   screen.getByText(/see if someone has publicly said it isn.t theirs/);
   expect(
+    screen.getByRole("link", { name: "Watch my name →" }).getAttribute("href")
+  ).toBe("/creator");
+  expect(
     examples.querySelector("svg.text-green-600, [class*='teal']")
   ).toBeNull();
 });

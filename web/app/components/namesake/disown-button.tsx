@@ -339,7 +339,7 @@ export function DisownButton({
           <>
             <p className="flex flex-wrap items-center gap-2 font-heading text-3xl font-extrabold text-success">
               <Ban aria-hidden className="size-6" />
-              {sampleMode ? "Disowned (simulated)." : "Disowned."}
+              {sampleMode ? "Said. Disowned. (Simulated.)" : "Said. Disowned."}
             </p>
             <p>
               {sampleMode

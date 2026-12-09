@@ -195,10 +195,13 @@ export default function CreatorPage() {
           <form onSubmit={submit} noValidate className="space-y-6">
             <div className="space-y-3">
               <h2 className="poster text-2xl">Step 1: Connect your wallet</h2>
+              <p className="text-sm text-muted-foreground">
+                This wallet signs your disowns.
+              </p>
               <WalletButton className="w-full" />
             </div>
             <div className="space-y-6 border-t pt-6">
-              <h2 className="poster text-2xl">Step 2: What to watch for</h2>
+              <h2 className="poster text-2xl">Step 2: Tell us what to watch</h2>
               <Field
                 id="name"
                 label="Your name"
@@ -252,6 +255,15 @@ export default function CreatorPage() {
               </AlertDescription>
             </Alert>
             <div className="space-y-4 border-t pt-6">
+              <div className="space-y-1">
+                <h2 className="poster text-2xl">
+                  Step 3: You&apos;re watching
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  If a coin launched from now on uses your name, you can disown
+                  it in one signature.
+                </p>
+              </div>
               {errors.wallet && !connected && (
                 <FormError>{errors.wallet}</FormError>
               )}

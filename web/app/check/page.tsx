@@ -20,6 +20,15 @@ export default function CheckPage() {
           Paste a coin address to see if someone has publicly said it isn&apos;t
           theirs.
         </p>
+        <p className="text-sm text-muted-foreground">
+          Watching for your own name instead?{" "}
+          <Link
+            href="/creator"
+            className="inline-flex h-11 items-center font-medium text-foreground underline underline-offset-4"
+          >
+            Watch my name →
+          </Link>
+        </p>
       </div>
       <Card className="shadow-sm [--card-spacing:--spacing(5)]">
         <CardContent>
