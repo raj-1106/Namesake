@@ -98,3 +98,15 @@ test("a term filter narrows the list and starts again at page 1", async () => {
   fireEvent.click(screen.getByRole("button", { name: "All (25)" }));
   await screen.findAllByText("Page 1 of 3");
 });
+
+test("search finds a coin by its address and says when nothing matches", async () => {
+  await open();
+  const box = screen.getByLabelText("Search by coin name or address");
+
+  fireEvent.change(box, { target: { value: "COIN07" } });
+  await vi.waitFor(() => expect(coins()).toEqual(["coin07"]));
+  expect(screen.queryByText(/Page 1 of/)).toBeNull();
+
+  fireEvent.change(box, { target: { value: "zzz" } });
+  await screen.findByText("No coins match this search.");
+});

@@ -12,6 +12,8 @@ import { cn } from "cn";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Nameplate } from "../../components/namesake/art";
 import { DisownByAddress } from "../../components/namesake/disown-by-address";
@@ -31,6 +33,7 @@ export default function MatchesPage() {
   const isWalletReady = useIsWalletReady(client);
   const [term, setTerm] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [query, setQuery] = useState("");
   const wallet = connected?.account.address;
   // The server cannot know the wallet, so hydration must render the skeleton.
   const isHydrated = useSyncExternalStore(
@@ -143,8 +146,14 @@ export default function MatchesPage() {
       termCounts.set(t, (termCounts.get(t) ?? 0) + 1);
     }
   }
+  const needle = query.trim().toLowerCase();
   const shown = [...byMint].filter(
-    ([, group]) => term === null || group.some((m) => m.term === term)
+    ([mint, group]) =>
+      (term === null || group.some((m) => m.term === term)) &&
+      (!needle ||
+        [mint, group[0].name, group[0].symbol].some((text) =>
+          text?.toLowerCase().includes(needle)
+        ))
   );
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
@@ -239,6 +248,20 @@ export default function MatchesPage() {
         </div>
       ) : (
         <>
+          <div className="space-y-2">
+            <Label htmlFor="match-search">Search by coin name or address</Label>
+            <Input
+              id="match-search"
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(0);
+              }}
+              className="h-12 bg-background md:text-base"
+              spellCheck={false}
+            />
+          </div>
           {termCounts.size > 1 && (
             <div
               role="group"
@@ -264,6 +287,11 @@ export default function MatchesPage() {
             </div>
           )}
           {pager}
+          {shown.length === 0 && (
+            <p role="status" className="text-muted-foreground">
+              No coins match this search.
+            </p>
+          )}
           <div className="grid items-start gap-4 lg:grid-cols-2">
             {visible.map(([mint, group]) => (
               <MatchCard
