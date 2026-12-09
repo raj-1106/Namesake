@@ -37,13 +37,11 @@ export function SiteFooter() {
           </nav>
           <div className="space-y-2 md:text-right">
             <p>Built on Solana</p>
-            <p>Disownments are public Memo transactions.</p>
-            <p>A signature proves a wallet, not a person.</p>
             <a
               href="https://www.coingecko.com/en/api"
               className={`${LINK} underline`}
             >
-              Coin data from CoinGecko
+              New coins and coin data from CoinGecko
             </a>
           </div>
         </div>

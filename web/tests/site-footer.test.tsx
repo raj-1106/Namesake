@@ -13,7 +13,7 @@ test("the footer links around the site and credits CoinGecko", () => {
   expect(href("For creators")).toBe("/creator");
   expect(href("How it works")).toBe("/#how-it-works");
   expect(href("What a disown proves")).toBe("/#what-a-disown-proves");
-  expect(href("Coin data from CoinGecko")).toBe(
+  expect(href("New coins and coin data from CoinGecko")).toBe(
     "https://www.coingecko.com/en/api"
   );
   screen.getByText("Respect the name.");

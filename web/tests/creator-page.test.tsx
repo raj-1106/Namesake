@@ -63,10 +63,10 @@ async function submit(apiBaseUrl: string) {
   const type = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   type("Your name", " Mira Quell ");
-  type("Ticker variants", "MQUELL, $MIRA");
-  type("X handle", "@mira_q");
+  type("Tickers", "MQUELL, $MIRA");
+  type("Your X handle", "@mira_q");
   fireEvent.click(
-    screen.getByRole("button", { name: "Save and show matches" })
+    screen.getByRole("button", { name: "Save and see my matches" })
   );
 }
 
@@ -217,4 +217,32 @@ test("switching wallets does not carry one profile into another", async () => {
   expect(screen.queryByDisplayValue("mira_q")).toBeNull();
   state.connected = { account };
   window.history.replaceState(null, "", "/");
+});
+
+test.each([
+  ["devnet", true],
+  ["mainnet-beta", false],
+])("the devnet notice on %s", async (cluster, expected) => {
+  vi.resetModules();
+  vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "");
+  vi.stubEnv("NEXT_PUBLIC_SOLANA_CLUSTER", cluster);
+  const { default: CreatorPage } = await import("../app/creator/page");
+  const { SWRConfig } = await import("swr");
+  render(
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <CreatorPage />
+    </SWRConfig>
+  );
+
+  expect(screen.queryByTestId("devnet-notice") !== null).toBe(expected);
+  if (expected) {
+    expect(
+      screen
+        .getByRole("link", { name: "faucet.solana.com" })
+        .getAttribute("href")
+    ).toBe("https://faucet.solana.com");
+  }
+  expect(
+    screen.getByRole("link", { name: "@LathigraRaj" }).getAttribute("href")
+  ).toBe("https://x.com/LathigraRaj");
 });

@@ -43,14 +43,20 @@ export function DisownByAddress({ creator }: { creator: Creator }) {
   }
 
   return (
-    <Card className="max-w-xl shadow-sm [--card-spacing:--spacing(5)]">
+    <Card
+      id="disown-by-address"
+      className="max-w-xl shadow-sm [--card-spacing:--spacing(5)]"
+    >
       <CardHeader>
-        <h2 className="poster text-2xl">Disown a coin by address</h2>
+        <h2 className="poster text-2xl">Disown an older coin by address</h2>
       </CardHeader>
       <CardContent className="space-y-3">
+        <p className="text-sm text-muted-foreground">
+          For coins launched before you signed up, or ones we missed.
+        </p>
         <form onSubmit={submit} noValidate className="space-y-2">
           <Label htmlFor="disown-mint" className="text-base">
-            Coin address (Solana)
+            Coin address
           </Label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
@@ -73,7 +79,7 @@ export function DisownByAddress({ creator }: { creator: Creator }) {
               disabled={mint !== null}
               className="h-14 px-6 text-base"
             >
-              Check and disown
+              Review disown
             </Button>
           </div>
           {error && (

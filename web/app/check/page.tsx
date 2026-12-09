@@ -5,26 +5,31 @@ import { sampleMode } from "../lib/cluster";
 import { SAMPLE_MINTS } from "../lib/namesake";
 
 const SAMPLE_LINKS = [
-  ["Sample: disowned, verified", SAMPLE_MINTS.verified],
-  ["Sample: disowned, unconfirmed", SAMPLE_MINTS.unverified],
+  ["Sample: disowned, verified (made up)", SAMPLE_MINTS.verified],
+  ["Sample: disowned, Unverified", SAMPLE_MINTS.unverified],
   ["Sample: no disown", SAMPLE_MINTS.none],
 ] as const;
 
 export default function CheckPage() {
   return (
     <div className="mx-auto max-w-xl space-y-8">
-      <h1 className="poster text-4xl sm:text-6xl">Check a coin</h1>
+      <div className="space-y-1">
+        <h1 className="poster text-4xl sm:text-6xl">Check a coin</h1>
+        <p className="text-muted-foreground">
+          See whether the real person has disowned a coin.
+        </p>
+      </div>
       <Card className="shadow-sm [--card-spacing:--spacing(5)]">
         <CardContent>
           <CheckForm />
         </CardContent>
       </Card>
       <div className="space-y-1 rounded-xl border border-border bg-muted p-5 text-base">
-        <h2 className="poster text-2xl">Where do I find it?</h2>
+        <h2 className="poster text-2xl">Where do I find the address?</h2>
         <p className="text-muted-foreground">
-          On the app or website where you saw the coin, look for “contract
-          address”, “CA” or “mint” and tap copy. Don&apos;t type the coin&apos;s
-          name. Names can be copied by anyone.
+          Wherever you saw the coin, look for “contract address”, “CA” or “mint”
+          and tap copy. Don&apos;t search by name: anyone can copy a name,
+          nobody can copy an address.
         </p>
       </div>
       {sampleMode && (

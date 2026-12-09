@@ -48,7 +48,7 @@ This describes the code in this repository. Parts of it are not on the live site
 
 **Solana carries the denial.** The creator signs a Memo transaction reading `namesake:disown:<mint>`. The server reads it back from the chain and checks the signer before showing it. Before the web app or the Blink offers a signature, it asks the server whether fans would see that disown, and blocks signing if not.
 
-**Trust is stated, not assumed.** A signature proves a wallet, not a person. Every disown shows as **Unverified** until the team has checked by hand that the creator's X account posted that wallet address. On a coin's page, only a verified disown is the headline. With unverified ones only, it says **No verified disown** and keeps them in a closed "unverified claim" note.
+**Trust is stated, not assumed.** A signature proves a wallet, not a person. Every disown shows as **Unverified** until the team has checked by hand that the creator's X account posted that wallet address. On a coin's page, only a verified disown is the headline. With unverified ones only, it says **Someone says this coin isn't theirs. We haven't confirmed who.** and keeps them in a closed "unverified claim" note.
 
 ## Screenshots
 
@@ -92,10 +92,10 @@ Checked on 8 December 2026. The table describes the deployed version.
 
 | Page | Purpose |
 |---|---|
-| `/` | **Protect my name** (to `/creator`) as the main action, with a secondary box to check a coin address |
+| `/` | **Watch my name** (to `/creator`) as the main action, a made-up example, and a secondary box to check a coin address |
 | `/check` | Check a coin |
-| `/creator` | Connect a wallet, enter your name, tickers and X handle, then **Save and show matches** (signed with the wallet) |
-| `/creator/matches` | Matching coins, coin facts and the **Disown this mint** button. Below the list, **Disown a coin by address** for coins that are not listed, such as ones launched before you registered |
+| `/creator` | Connect a wallet, enter your name, tickers and X handle, then **Save and see my matches** (signed with the wallet) |
+| `/creator/matches` | Matching coins, coin facts and the **Disown this coin** button. Below the list, **Disown an older coin by address** for coins that are not listed, such as ones launched before you registered |
 | `/mint/[mint]` | Public page: the verdict, who disowned the coin with transaction links, and coin facts. Unverified claims sit in a closed note |
 
 ## How Coingecko API is used
@@ -142,7 +142,7 @@ Anyone can send a disown memo, so a coin's page and Blink show a disown only whe
 Known limits:
 
 - Figures for a brand-new coin can be empty or out of date for several minutes, including "no developer sales found". Matched coins are checked again after about 5 minutes, and the page shows when figures were checked.
-- A coin that copies only a creator's X handle, not the name or ticker, is not found.
+- The creator's X handle (2 or more characters) is watched as a term in coin names and tickers, like the name and tickers. A coin's linked X account (the CoinGecko `twitter_handle`) is compared with creators' handles only after the coin has already matched some watched term. So a coin that only links to the creator's X account, with none of the watched words in its name or ticker, is not found.
 - Short terms (under 6 characters) must match a whole word.
 - Tokens launched while the service or its stream is down are missed.
 - Coin lookups that are not cached are limited per visitor address (2 a minute by default). Over the limit, the lookup fails until later. Blink clients that fetch through their own servers may share one limit between their users. Cached coins do not count against it; a matched coin is normally cached for a while after it is found.

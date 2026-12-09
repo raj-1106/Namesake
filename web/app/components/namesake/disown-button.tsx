@@ -16,14 +16,16 @@ import {
   Ban,
   CircleDashed,
   CircleHelp,
+  ExternalLink,
   LoaderCircle,
   TriangleAlert,
   Wallet,
 } from "lucide-react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useAppClient } from "../../lib/client-provider";
 import { cluster, sampleMode } from "../../lib/cluster";
+import { VERIFY_HANDLE } from "../../lib/copy";
 import { isWalletRejection } from "../../lib/errors";
 import {
   ApiError,
@@ -36,6 +38,7 @@ import {
   type DisownCheck,
 } from "../../lib/namesake";
 import { Address } from "./address";
+import { DevnetNotice } from "./devnet-notice";
 import { TxLink } from "./tx-link";
 import { UnverifiedBadge } from "./unverified-badge";
 
@@ -56,7 +59,7 @@ type State =
 const ERRORS = {
   rejected: "You cancelled in your wallet. Nothing was recorded.",
   failed: "The transaction failed. The coin is not marked as disowned.",
-  nofunds: `Your wallet needs about 0.001 SOL on Solana ${cluster === "devnet" ? "devnet" : "mainnet"} to pay the network fee. Nothing was signed or recorded.`,
+  nofunds: `Your wallet needs about 0.001 SOL on Solana ${cluster === "devnet" ? "devnet" : "mainnet"} for the fee. Nothing was signed.`,
 };
 
 type Check = DisownCheck["reason"] | "already" | "rate_limited";
@@ -72,20 +75,20 @@ const CHECKS: Record<
   },
   verified: {
     icon: Ban,
-    text: "Fans who check this coin would see your disown in the main result.",
+    text: "Fans who check this coin will see your disown first.",
   },
   unverified: {
     icon: CircleHelp,
-    text: "Fans would see this only as an unverified claim, tucked into a closed note, until we check your wallet.",
+    text: "Fans will see this as an unverified claim, folded under the main result, until we check your wallet.",
   },
   no_profile: {
     icon: CircleDashed,
-    text: "Fans would not see this: this wallet has no saved profile.",
+    text: "Fans won't see this: this wallet has no saved profile.",
     link: "Save your name",
   },
   no_match: {
     icon: CircleDashed,
-    text: "Fans would not see this: this coin's name, ticker and X handle don't match your profile. If it copies you with a different ticker, add that ticker to your profile.",
+    text: "Fans won't see this: the coin's name, ticker and X handle don't match what you watch. If it uses a ticker you didn't list, add it.",
     link: "Edit your profile",
   },
   unavailable: {
@@ -103,6 +106,15 @@ const CHECKS: Record<
     text: "Already recorded. You have disowned this coin, so there is nothing to sign.",
   },
 };
+
+// Opens X's compose window only. The app posts nothing.
+function shareUrl(mint: string): string {
+  const text =
+    cluster === "devnet"
+      ? "I disowned a coin that used my name (Solana devnet test record). See what fans see:"
+      : "I disowned a coin that used my name. See what fans see:";
+  return `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${window.location.origin}/mint/${mint}`)}`;
+}
 
 // Covers the fee and the balance a wallet must keep to stay open.
 const MIN_LAMPORTS = BigInt(1_000_000);
@@ -316,40 +328,69 @@ export function DisownButton({
     <div className="w-full min-w-0 space-y-3">
       <div
         role="status"
-        className={cn(
-          "space-y-2",
-          state.step === "recorded" &&
-            "rounded-xl border-2 border-success-border bg-success-surface p-4"
-        )}
+        data-testid={state.step === "recorded" ? "disown-recorded" : undefined}
+        className={
+          state.step === "recorded"
+            ? "space-y-4 rounded-xl border-2 border-success-border bg-success-surface p-5 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300"
+            : "space-y-2"
+        }
       >
-        {recorded && (
-          <p
-            className={cn(
-              "flex flex-wrap items-center gap-2",
-              state.step === "recorded"
-                ? "font-heading text-2xl font-extrabold text-success"
-                : "gap-x-1.5 rounded-lg border border-border bg-card px-3 py-1 font-medium"
+        {state.step === "recorded" && (
+          <>
+            <p className="flex flex-wrap items-center gap-2 font-heading text-3xl font-extrabold text-success">
+              <Ban aria-hidden className="size-6" />
+              {sampleMode ? "Disowned (simulated)." : "Disowned."}
+            </p>
+            <p>
+              {sampleMode
+                ? "Nothing was signed or sent. This only shows how it works."
+                : "It's on Solana. Anyone who checks this coin can now see it."}
+            </p>
+            <div className="space-y-1">
+              <p className="text-xs text-muted-foreground">What was recorded</p>
+              <code className="block break-all rounded-md border border-border bg-card p-3 font-mono text-sm">
+                {sampleMode ? disownMemo(mint) : state.disown.memo}
+              </code>
+              <TxLink signature={state.disown.signature}>
+                View transaction
+              </TxLink>
+            </div>
+            {!sampleMode && (
+              <DevnetNotice>
+                Devnet test record. It shows on the coin page, but it is not a
+                mainnet record.
+              </DevnetNotice>
             )}
-          >
-            <Ban
-              aria-hidden
-              className={state.step === "recorded" ? "size-5" : "size-4"}
-            />
-            {state.step !== "recorded" ? (
-              <>
-                Disowned <span aria-hidden>·</span>
-              </>
-            ) : (
-              !sampleMode && "Said. Disowned."
-            )}
-            {state.step === "recorded" && sampleMode && (
-              <span className="min-w-0 flex-1">
-                Said. Disowned. (Simulated: nothing was signed or sent.)
-              </span>
-            )}{" "}
-            {!(state.step === "recorded" && sampleMode) && (
-              <TxLink signature={recorded.signature}>view transaction</TxLink>
-            )}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Link
+                href={`/mint/${mint}`}
+                className={cn(buttonVariants(), "h-12 sm:flex-1")}
+              >
+                See what fans see
+              </Link>
+              {!sampleMode && (
+                <a
+                  data-testid="share-on-x"
+                  href={shareUrl(mint)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    buttonVariants({ variant: "outline" }),
+                    "h-12 sm:flex-1"
+                  )}
+                >
+                  Share on X
+                  <ExternalLink aria-hidden className="size-4" />
+                </a>
+              )}
+            </div>
+          </>
+        )}
+        {state.step !== "recorded" && recorded && (
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-2 rounded-lg border border-border bg-card px-3 py-1 font-medium">
+            <Ban aria-hidden className="size-4" />
+            Disowned <span aria-hidden>·</span>{" "}
+            <TxLink signature={recorded.signature}>view transaction</TxLink>
           </p>
         )}
         {state.step === "waiting" && (
@@ -376,7 +417,18 @@ export function DisownButton({
         <div className="space-y-2 rounded-lg border border-border bg-card p-4">
           <UnverifiedBadge />
           <p className="break-words">
-            Post your wallet address from @{creator.xHandle} to get verified.
+            Fans see this as Unverified. To get verified, post this
+            wallet&apos;s address from @{creator.xHandle}, then send the post
+            link to{" "}
+            <a
+              href={`https://x.com/${VERIFY_HANDLE}`}
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+            >
+              @{VERIFY_HANDLE}
+            </a>{" "}
+            on X (DM or reply). We check it by hand, with no promised time.
           </p>
           <Address value={creator.wallet} label="wallet address" />
         </div>
@@ -384,7 +436,6 @@ export function DisownButton({
 
       {!recorded && state.step === "idle" && (
         <div className="space-y-1">
-          <p className="poster text-xl text-foreground">Say my name</p>
           <Button
             ref={idleRef}
             type="button"
@@ -392,7 +443,7 @@ export function DisownButton({
             onClick={openConfirm}
           >
             <Ban aria-hidden />
-            Disown this mint
+            Disown this coin
           </Button>
         </div>
       )}
@@ -405,22 +456,23 @@ export function DisownButton({
           }}
         >
           <h3 ref={titleRef} tabIndex={-1} className="poster text-2xl">
-            Say this coin is not yours?
+            Disown this coin?
           </h3>
-          <p>This exact text will be recorded:</p>
+          <p>This exact text goes on Solana:</p>
           <code className="block break-all rounded-md border border-border bg-muted p-3 font-mono text-sm">
             {disownMemo(mint)}
           </code>
           <p>
-            It is a public record on Solana that anyone can see, and you
-            can&apos;t delete it. Namesake shows your name and @handle beside it
+            Anyone can see it and you can&apos;t delete it. Fans will see your
+            name and @handle next to it
             {!creator.handleVerified &&
               ", marked Unverified until we check your wallet"}
-            .{!sampleMode && " You pay a small network fee."} No coins are
-            moved.
+            . No coins move.
           </p>
           {cluster === "devnet" && !sampleMode && (
-            <p>Network: Solana devnet (test network).</p>
+            <p>
+              Network: Solana devnet (test network). The fee is free test SOL.
+            </p>
           )}
           {cluster === "mainnet-beta" && !sampleMode && (
             <p>Network: Solana mainnet. This costs a small real fee.</p>
@@ -497,7 +549,7 @@ export function DisownButton({
                 disabled={check !== "ok" || signingOff !== null}
                 aria-describedby={checkId}
               >
-                {sampleMode ? "Simulate signing (sample)" : "Sign and record"}
+                {sampleMode ? "Simulate signing (sample)" : "Sign and disown"}
               </Button>
               <Button
                 type="button"

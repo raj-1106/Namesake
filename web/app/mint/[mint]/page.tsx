@@ -8,12 +8,19 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Address } from "../../components/namesake/address";
+import { DevnetNotice } from "../../components/namesake/devnet-notice";
 import { EnrichmentFacts } from "../../components/namesake/enrichment-facts";
 import { Glossary } from "../../components/namesake/glossary";
 import { SampleBadge } from "../../components/namesake/sample-banner";
 import { TxLink } from "../../components/namesake/tx-link";
 import { UnverifiedBadge } from "../../components/namesake/unverified-badge";
-import { INVALID_MINT_MESSAGE } from "../../lib/copy";
+import {
+  INVALID_MINT_MESSAGE,
+  UNVERIFIED_BODY,
+  UNVERIFIED_BODY_MANY,
+  UNVERIFIED_TITLE,
+} from "../../lib/copy";
+import { sampleMode } from "../../lib/cluster";
 import { relativeTime, utcTime } from "../../lib/format";
 import {
   clientIpFrom,
@@ -23,6 +30,8 @@ import {
   type Disown,
   type MintReport,
 } from "../../lib/namesake";
+
+const SAFETY_LINE = "Namesake does not tell you whether a coin is safe.";
 
 const NEUTRAL =
   "border-2 border-dashed border-stone-500 bg-stone-100 text-stone-950 dark:bg-stone-900 dark:text-stone-50";
@@ -117,6 +126,12 @@ export default async function MintPage({
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5 md:grid-cols-2">
+      <p className="min-w-0 text-sm text-muted-foreground md:col-span-2">
+        Namesake shows whether the real person has disowned this coin.{" "}
+        <Link href="/#how-it-works" className="underline">
+          How it works
+        </Link>
+      </p>
       <div className="min-w-0 md:col-span-2">
         <Verdict report={report} sample={sample} />
       </div>
@@ -132,9 +147,11 @@ export default async function MintPage({
           </summary>
           <div className="space-y-3 px-4 pb-4">
             <p className="text-sm text-muted-foreground">
-              {claims.length === 1 ? "This wallet says" : "These wallets say"}{" "}
-              this coin is not theirs. Anyone can register any name; a signature
-              proves a wallet, not a person.
+              {claims.length === 1
+                ? "This wallet signed"
+                : "These wallets signed"}{" "}
+              &quot;not mine&quot;. Anyone can type any name, so we haven&apos;t
+              confirmed who.
             </p>
             <div className="divide-y rounded-lg border-2 border-amber-600 bg-card p-4 dark:border-amber-400">
               {claims.map((disown) => (
@@ -164,6 +181,10 @@ export default async function MintPage({
       >
         <CardHeader>
           <h2 className="poster text-2xl">Coin facts</h2>
+          <p className="text-sm text-muted-foreground">
+            From CoinGecko: liquidity, buyers and developer sales for this exact
+            coin.
+          </p>
         </CardHeader>
         <CardContent className="space-y-2">
           <EnrichmentFacts enrichment={report.enrichment} />
@@ -256,11 +277,11 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
         sample={sample}
         className="border-2 border-red-700 bg-red-50 text-red-950 dark:border-red-400 dark:bg-red-950 dark:text-red-50"
         icon={Ban}
+        footer={SAFETY_LINE}
         title={`${creator.name} says this coin is not theirs`}
       >
-        We checked by hand that the signing wallet belongs to @{creator.xHandle}{" "}
-        on X. This tells you who the coin is not from. It does not tell you the
-        coin is safe.
+        We checked by hand that @{creator.xHandle} posted this wallet&apos;s
+        address. So this coin is not from them.
       </Panel>
     );
   }
@@ -272,14 +293,10 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
         sample={sample}
         className={NEUTRAL}
         icon={CircleDashed}
-        footer="Namesake does not tell you whether a coin is safe."
-        title="No verified disown"
+        footer={SAFETY_LINE}
+        title={UNVERIFIED_TITLE}
       >
-        We have no disown for this coin from a wallet we have confirmed.{" "}
-        {report.disowns.length === 1
-          ? "There is an unverified claim below."
-          : "There are unverified claims below."}{" "}
-        This does not tell you the coin is real or safe.
+        {report.disowns.length === 1 ? UNVERIFIED_BODY : UNVERIFIED_BODY_MANY}
       </Panel>
     );
   }
@@ -290,11 +307,11 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
       sample={sample}
       className={NEUTRAL}
       icon={CircleDashed}
-      title="No disown here. That does not mean it's safe."
+      footer={SAFETY_LINE}
+      title="No one has disowned this coin."
     >
-      No one has disowned this coin on Namesake. It may still be fake or risky,
-      and no one is endorsing it. Namesake only records when a creator says a
-      coin is not theirs.
+      That doesn&apos;t make it real. A fake only gets disowned if its creator
+      knows about it and signs.
     </Panel>
   );
 }
@@ -320,6 +337,11 @@ function DisownEntry({ disown }: { disown: Disown }) {
           </dl>
           <div className="mt-2">
             <TxLink signature={signature} />
+            {!sampleMode && (
+              <DevnetNotice className="mt-1">
+                Devnet test record. The coin itself trades on mainnet.
+              </DevnetNotice>
+            )}
             <Glossary term="transaction" />
           </div>
         </li>
@@ -360,7 +382,7 @@ function DisownEntry({ disown }: { disown: Disown }) {
           <dl>
             <Row label="Identity">
               {verified ? (
-                "Wallet linked to X by our team"
+                "Wallet confirmed on X by our team"
               ) : (
                 <UnverifiedBadge />
               )}
@@ -368,11 +390,6 @@ function DisownEntry({ disown }: { disown: Disown }) {
           </dl>
         </li>
       </ol>
-      {!verified && (
-        <p className="rounded-lg bg-muted p-3">
-          Anyone can sign with any wallet and type any name.
-        </p>
-      )}
     </div>
   );
 }

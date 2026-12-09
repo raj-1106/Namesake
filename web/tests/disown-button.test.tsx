@@ -1,12 +1,26 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-const signTransaction = vi.fn();
+// Lets a live disown reach the recorded state without a real chain.
+vi.mock("@solana/kit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@solana/kit")>()),
+  assertIsSendableTransaction: () => {},
+  assertIsTransactionWithBlockhashLifetime: () => {},
+  getSignatureFromTransaction: () => "liveSig",
+  sendAndConfirmTransactionFactory: () => async () => {},
+}));
+
+const signTransaction = vi.fn(async () => ({ context: { transaction: {} } }));
 const state = {
   connected: { account: { address: "wallet" }, signer: {} },
 };
 const client = {
   signTransaction,
+  rpc: {
+    getBalance: () => ({ send: async () => ({ value: BigInt(10 ** 9) }) }),
+  },
+  rpcSubscriptions: {},
+  memo: { instructions: { addMemo: () => ({}) } },
   wallet: { getState: () => state, subscribe: () => () => {} },
 };
 vi.mock("../app/lib/client-provider", () => ({
@@ -34,12 +48,16 @@ function stubApi(check: object = SHOWN, status = 200, cluster = "devnet") {
 }
 
 const enabled = () =>
-  vi.waitFor(() => expect(button("Sign and record").disabled).toBe(false));
+  vi.waitFor(() => expect(button("Sign and disown").disabled).toBe(false));
 
-async function openPanel(apiBaseUrl: string, handleVerified = false) {
+async function openPanel(
+  apiBaseUrl: string,
+  handleVerified = false,
+  appCluster = "devnet"
+) {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", apiBaseUrl);
-  vi.stubEnv("NEXT_PUBLIC_SOLANA_CLUSTER", "devnet");
+  vi.stubEnv("NEXT_PUBLIC_SOLANA_CLUSTER", appCluster);
   const { DisownButton } =
     await import("../app/components/namesake/disown-button");
   render(
@@ -49,7 +67,7 @@ async function openPanel(apiBaseUrl: string, handleVerified = false) {
       creator={{ ...CREATOR, handleVerified }}
     />
   );
-  fireEvent.click(screen.getByRole("button", { name: "Disown this mint" }));
+  fireEvent.click(screen.getByRole("button", { name: "Disown this coin" }));
 }
 
 const button = (name: string) =>
@@ -73,10 +91,12 @@ test("sample mode simulates signing and never touches the wallet", async () => {
   );
   fireEvent.click(button("Simulate signing (sample)"));
 
-  await screen.findByText(
-    "Said. Disowned. (Simulated: nothing was signed or sent.)"
-  );
-  expect(screen.queryByRole("link")).toBeNull();
+  const recorded = await screen.findByTestId("disown-recorded");
+  expect(recorded.textContent).toContain("Disowned (simulated).");
+  expect(recorded.textContent).toContain("Nothing was signed or sent.");
+  expect(recorded.textContent).toContain("namesake:disown:");
+  expect(screen.queryByTestId("share-on-x")).toBeNull();
+  expect(screen.queryByTestId("devnet-notice")).toBeNull();
   expect(signTransaction).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -88,7 +108,7 @@ test("a server on another cluster turns signing off", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Signing is off: the server checks mainnet-beta but this app uses devnet."
   );
-  expect(button("Sign and record").disabled).toBe(true);
+  expect(button("Sign and disown").disabled).toBe(true);
 });
 
 test("an unreachable server turns signing off", async () => {
@@ -101,7 +121,7 @@ test("an unreachable server turns signing off", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Signing is off: couldn't reach the Namesake server."
   );
-  expect(button("Sign and record").disabled).toBe(true);
+  expect(button("Sign and disown").disabled).toBe(true);
 });
 
 test("a server on the same cluster leaves signing on", async () => {
@@ -110,7 +130,7 @@ test("a server on the same cluster leaves signing on", async () => {
 
   await enabled();
   expect(screen.queryByRole("alert")).toBeNull();
-  screen.getByText(/only as an unverified claim/);
+  screen.getByText(/as an unverified claim/);
   screen.getByText(/marked Unverified until we check your wallet/);
 });
 
@@ -119,12 +139,12 @@ test("a verified creator is not told they are unverified", async () => {
   await openPanel("http://api.test", true);
 
   await enabled();
-  screen.getByText(/in the main result/);
+  screen.getByText(/will see your disown first/);
   expect(screen.queryByText(/unverified/i)).toBeNull();
 });
 
 test.each([
-  ["no_match", 200, /don't match your profile/, "link", "Edit your profile"],
+  ["no_match", 200, /don't match what you watch/, "link", "Edit your profile"],
   ["no_profile", 200, /no saved profile/, "link", "Save your name"],
   ["unavailable", 200, /can't confirm right now/, "button", "Check again"],
   ["rate_limited", 429, /Too many checks/, "button", "Check again"],
@@ -140,7 +160,7 @@ test.each([
 
   const text = await screen.findByText(message);
   screen.getByRole(role, { name });
-  const sign = button("Sign and record");
+  const sign = button("Sign and disown");
   expect(sign.disabled).toBe(true);
   expect(sign.getAttribute("aria-describedby")).toBe(text.id);
 });
@@ -161,11 +181,11 @@ test("an already recorded disown offers only Close", async () => {
   await openPanel("http://api.test");
 
   await screen.findByText(/Already recorded/);
-  expect(screen.queryByRole("button", { name: "Sign and record" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign and disown" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   fireEvent.click(button("Close"));
 
-  button("Disown this mint");
+  button("Disown this coin");
 });
 
 test("an empty wallet is told why, and is not asked to sign", async () => {
@@ -176,7 +196,7 @@ test("an empty wallet is told why, and is not asked to sign", async () => {
   await openPanel("http://api.test");
 
   await enabled();
-  fireEvent.click(button("Sign and record"));
+  fireEvent.click(button("Sign and disown"));
 
   expect((await screen.findByRole("alert")).textContent).toContain(
     "needs about 0.001 SOL on Solana devnet"
@@ -195,12 +215,10 @@ test("an unconfirmed disown by address can be closed", async () => {
   const { DisownByAddress } =
     await import("../app/components/namesake/disown-by-address");
   render(<DisownByAddress creator={CREATOR} />);
-  const input = screen.getByLabelText(
-    "Coin address (Solana)"
-  ) as HTMLInputElement;
+  const input = screen.getByLabelText("Coin address") as HTMLInputElement;
 
   fireEvent.change(input, { target: { value: namesake.SAMPLE_MINTS.none } });
-  fireEvent.click(button("Check and disown"));
+  fireEvent.click(button("Review disown"));
   await vi.waitFor(() =>
     expect(button("Simulate signing (sample)").disabled).toBe(false)
   );
@@ -222,10 +240,8 @@ test("disown by address validates, locks, cancels and records", async () => {
     await import("../app/components/namesake/disown-by-address");
   const { SAMPLE_MINTS } = await import("../app/lib/namesake");
   render(<DisownByAddress creator={CREATOR} />);
-  const input = screen.getByLabelText(
-    "Coin address (Solana)"
-  ) as HTMLInputElement;
-  const submit = () => fireEvent.click(button("Check and disown"));
+  const input = screen.getByLabelText("Coin address") as HTMLInputElement;
+  const submit = () => fireEvent.click(button("Review disown"));
 
   submit();
   expect(screen.getByRole("alert").textContent).toBe(
@@ -240,14 +256,14 @@ test("disown by address validates, locks, cancels and records", async () => {
 
   fireEvent.change(input, { target: { value: ` ${SAMPLE_MINTS.none} ` } });
   submit();
-  const title = screen.getByText("Say this coin is not yours?");
+  const title = screen.getByText("Disown this coin?");
   expect(document.activeElement).toBe(title);
   expect(input.readOnly).toBe(true);
-  expect(button("Check and disown").disabled).toBe(true);
+  expect(button("Review disown").disabled).toBe(true);
 
   fireEvent.keyDown(title, { key: "Escape" });
-  expect(screen.queryByText("Say this coin is not yours?")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Disown this mint" })).toBeNull();
+  expect(screen.queryByText("Disown this coin?")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Disown this coin" })).toBeNull();
   expect(input.readOnly).toBe(false);
   expect(document.activeElement).toBe(input);
 
@@ -261,4 +277,64 @@ test("disown by address validates, locks, cancels and records", async () => {
 
   expect(input.value).toBe("");
   expect(document.activeElement).toBe(input);
+});
+
+// Signs, records and returns the success panel for a live (non-sample) disown.
+async function disownLive(appCluster: string) {
+  Object.assign(client, {
+    rpc: {
+      getBalance: () => ({ send: async () => ({ value: BigInt(10 ** 9) }) }),
+    },
+  });
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.includes("/disown-check")
+      ? Response.json(SHOWN)
+      : url.endsWith("/api/disowns")
+        ? Response.json({
+            mint: "mint",
+            wallet: "wallet",
+            signature: "liveSig",
+            cluster: appCluster,
+            memo: "namesake:disown:mint",
+            blockTime: 0,
+            creator: null,
+          })
+        : Response.json({ cluster: appCluster })
+  );
+  await openPanel("http://api.test", false, appCluster);
+  await enabled();
+  fireEvent.click(button("Sign and disown"));
+  return screen.findByTestId("disown-recorded");
+}
+
+function sharedText(): URL {
+  const link = screen.getByTestId("share-on-x");
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toContain("noopener");
+  const href = link.getAttribute("href") ?? "";
+  expect(href.startsWith("https://x.com/intent/tweet?text=")).toBe(true);
+  return new URL(href);
+}
+
+test("a live disown on devnet offers a share link that says it is a test record", async () => {
+  const recorded = await disownLive("devnet");
+  expect(recorded.textContent).toContain("Disowned.");
+  expect(recorded.textContent).toContain("namesake:disown:mint");
+  expect(
+    screen.getByRole("link", { name: "See what fans see" }).getAttribute("href")
+  ).toBe("/mint/mint");
+  expect(screen.getByTestId("devnet-notice").textContent).toContain(
+    "Devnet test record"
+  );
+  const url = sharedText();
+  expect(url.searchParams.get("text")).toContain("Solana devnet test record");
+  expect(url.searchParams.get("url")).toBe(
+    `${window.location.origin}/mint/mint`
+  );
+});
+
+test("a live disown on mainnet shares without the devnet wording", async () => {
+  await disownLive("mainnet-beta");
+  expect(sharedText().searchParams.get("text")).not.toContain("devnet");
+  expect(screen.queryByTestId("devnet-notice")).toBeNull();
 });

@@ -17,9 +17,9 @@ import { EnrichmentFacts } from "./enrichment-facts";
 import { SampleBadge } from "./sample-banner";
 
 const EVENTS = {
-  launchpad_new: { label: "New launchpad coin", icon: Rocket },
-  launchpad_graduated: { label: "Graduated", icon: ArrowUpRight },
-  dex_new: { label: "New DEX pool", icon: Droplets },
+  launchpad_new: { label: "Just launched", icon: Rocket },
+  launchpad_graduated: { label: "Moved to open trading", icon: ArrowUpRight },
+  dex_new: { label: "New trading pool", icon: Droplets },
 };
 
 // `matches` are all the matches for one mint.
@@ -60,16 +60,10 @@ export function MatchCard({
             {relativeTime(match.createdAt)}
           </time>
         </div>
-        {match.eventType === "launchpad_graduated" && (
-          <p className="text-xs text-muted-foreground">
-            Moved from its launch site to open trading.
-          </p>
-        )}
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="break-words">
-          Matched your {terms.length === 1 ? "term" : "terms"}:{" "}
-          <strong>{terms.join(", ")}</strong>
+          Matched: <strong>{terms.join(", ")}</strong>
         </p>
         <EnrichmentFacts enrichment={match.enrichment} />
         <Address value={match.mint} label="coin address" />
@@ -77,7 +71,7 @@ export function MatchCard({
           href={`/mint/${match.mint}`}
           className={cn(buttonVariants({ variant: "outline" }), "h-11 w-full")}
         >
-          View public page
+          See what fans see
         </Link>
       </CardContent>
       <CardFooter className="block">

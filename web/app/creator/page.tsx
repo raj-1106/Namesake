@@ -14,9 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DevnetNotice } from "../components/namesake/devnet-notice";
 import { WalletButton } from "../components/wallet-button";
 import { useAppClient } from "../lib/client-provider";
 import { cluster, sampleMode } from "../lib/cluster";
+import { VERIFY_HANDLE } from "../lib/copy";
 import { parseHandle, parseTickers } from "../lib/creator-form";
 import { isWalletRejection } from "../lib/errors";
 import {
@@ -96,7 +98,7 @@ export default function CreatorPage() {
     const wallet = connected?.account.address;
     const next: Errors = {};
     if (!trimmedName || trimmedName.length > 64) {
-      next.name = "Enter your name.";
+      next.name = "Enter your name (up to 64 characters).";
     }
     if (!parsedTickers) {
       next.tickers = "Use up to 10 tickers, each 16 characters or fewer.";
@@ -168,12 +170,26 @@ export default function CreatorPage() {
     <div className="mx-auto max-w-lg space-y-8">
       <div className="space-y-1">
         <h1 className="poster text-4xl sm:text-6xl">
-          Find coins using your name
+          Watch for coins using your name
         </h1>
         <p className="text-base text-muted-foreground sm:text-lg">
-          Tell us what to watch for.
+          Give us your name, tickers and X handle. We list new Solana coins that
+          match. Only coins launched after you save are found.
         </p>
       </div>
+      <DevnetNotice className="rounded-lg border border-dashed border-foreground/40 bg-muted p-3">
+        Devnet test. Set your wallet to Solana devnet. To disown you need a
+        little devnet SOL, free at{" "}
+        <a
+          href="https://faucet.solana.com"
+          target="_blank"
+          rel="noreferrer"
+          className="underline"
+        >
+          faucet.solana.com
+        </a>
+        .
+      </DevnetNotice>
       <Card className="overflow-visible shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(7)]">
         <CardContent>
           <form onSubmit={submit} noValidate className="space-y-6">
@@ -182,11 +198,11 @@ export default function CreatorPage() {
               <WalletButton className="w-full" />
             </div>
             <div className="space-y-6 border-t pt-6">
-              <h2 className="poster text-2xl">Step 2: Your details</h2>
+              <h2 className="poster text-2xl">Step 2: What to watch for</h2>
               <Field
                 id="name"
                 label="Your name"
-                help="As fans know you."
+                help="The name fans know you by."
                 error={errors.name}
                 value={name}
                 onChange={setName}
@@ -195,8 +211,8 @@ export default function CreatorPage() {
               />
               <Field
                 id="tickers"
-                label="Ticker variants"
-                help="Short coin codes people might use. Separate with commas. $ is optional."
+                label="Tickers"
+                help="Short codes a fake might use, like $MIRA. Separate with commas."
                 error={errors.tickers}
                 value={tickers}
                 onChange={setTickers}
@@ -205,8 +221,8 @@ export default function CreatorPage() {
               />
               <Field
                 id="handle"
-                label="X handle"
-                help="@ is optional."
+                label="Your X handle"
+                help="We watch for it too, and use it to verify you. @ is optional."
                 error={errors.handle}
                 value={handle}
                 onChange={setHandle}
@@ -219,10 +235,20 @@ export default function CreatorPage() {
               <Info aria-hidden />
               <AlertTitle>How you get verified</AlertTitle>
               <AlertDescription className="break-words">
-                Signing proves a wallet, not who you are. To be verified by
-                hand, post your wallet address from @
-                {parseHandle(handle) ?? "yourhandle"}. That post is public and
-                links the wallet to you, so consider a dedicated wallet.
+                After you disown, post this wallet&apos;s address from @
+                {parseHandle(handle) ?? "yourhandle"}, then send the post link
+                to{" "}
+                <a
+                  href={`https://x.com/${VERIFY_HANDLE}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline"
+                >
+                  @{VERIFY_HANDLE}
+                </a>{" "}
+                on X (DM or reply). We check it by hand, with no promised time.
+                Until then your disowns show as Unverified. The post is public
+                and ties the wallet to you, so use a wallet just for this.
               </AlertDescription>
             </Alert>
             <div className="space-y-4 border-t pt-6">
@@ -233,14 +259,14 @@ export default function CreatorPage() {
               <p className="text-sm text-muted-foreground">
                 {sampleMode
                   ? "Simulated signature (sample)"
-                  : "Your wallet will ask you to sign a message. It proves you control this wallet. It is not a transaction and costs nothing."}
+                  : "Your wallet will ask you to sign a message. It is not a transaction and costs nothing."}
               </p>
               <Button
                 type="submit"
                 disabled={isPending}
                 className="h-14 w-full text-base"
               >
-                Save and show matches
+                Save and see my matches
                 {isPending ? (
                   <LoaderCircle
                     aria-hidden
