@@ -1,4 +1,5 @@
 // Usage: npm start -- [term...]
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { alertMessages } from './alert-targets.ts';
 import { createServer, trimOrigin } from './api.ts';
 import { fetchSearchPools, fetchTokenInfo, fetchTokenPools, fetchWalletTrades } from './coingecko.ts';
@@ -10,6 +11,10 @@ import type { TokenEvent } from './listener.ts';
 import { matches } from './match.ts';
 import { createBot } from './telegram.ts';
 import { createWatchList } from './watch.ts';
+
+// Node gives up on a connection after 250 ms by default. From a far server Telegram
+// takes longer and has no IPv6 route, so every attempt timed out.
+setDefaultAutoSelectFamilyAttemptTimeout(5000);
 
 const apiKey = process.env.COINGECKO_API_KEY;
 if (!apiKey) {
