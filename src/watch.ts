@@ -29,6 +29,11 @@ export function createWatchList(argvTerms: string[]) {
       }
       return cache;
     },
+    /** Every wallet whose name, tickers or handle normalize to this term. */
+    walletsFor(term: string): string[] {
+      const key = normalize(term);
+      return [...byWallet].filter(([, list]) => list.some((t) => t.key === key)).map(([wallet]) => wallet);
+    },
     /** The creator handles equal to a token's X handle, ignoring case and a leading @. */
     handleMatches(twitterHandle: string): string[] {
       const wanted = bare(twitterHandle);

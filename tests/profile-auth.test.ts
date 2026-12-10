@@ -9,7 +9,7 @@ import { createServer } from '../src/api.ts';
 import { decodeBase58 } from '../src/base58.ts';
 import { openDb } from '../src/db.ts';
 import { createEnricher } from '../src/enrich.ts';
-import { buildProfileMessage, verifyProfileSignature } from '../src/profile-auth.ts';
+import { buildAlertMessage, buildProfileMessage, verifyAlert, verifyProfileSignature } from '../src/profile-auth.ts';
 import { createSigner, encodeBase58 } from './sign.ts';
 
 const profile = { name: 'Mira Quell', tickers: ['MQUELL', '$MIRA'], xHandle: '@mira_q' };
@@ -295,4 +295,32 @@ test('forgets the least recently used address when 1000 are being limited', asyn
   assert.equal(await status(address(1000)), 400); // evicts address 1, as address 0 was just used
   assert.equal(await status(address(0)), 429);
   assert.equal(await status(address(1)), 400);
+});
+
+test('alert message golden string', () => {
+  assert.equal(
+    buildAlertMessage({ site: 'http://web.local', cluster: 'devnet', wallet: 'W', action: 'link', nonce: 'n1', issuedAt: 1000 }),
+    'Namesake alerts\nsite: http://web.local\ncluster: devnet\nwallet: W\naction: link\nnonce: n1\nissued: 1000',
+  );
+});
+
+test('alert signatures verify, and never cross with profile signatures', async () => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const wallet = encodeBase58(Buffer.from(publicKey.export({ format: 'jwk' }).x!, 'base64url'));
+  const sig = (m: string) => encodeBase58(sign(null, Buffer.from(m), privateKey));
+  const fields = { site: 'http://web.local', cluster: 'devnet' as const, wallet, nonce: 'n1', issuedAt: 1000 };
+  const link = { ...fields, action: 'link' as const };
+  const alertSig = sig(buildAlertMessage(link));
+  assert.equal(verifyAlert(link, alertSig, 1000), 'ok');
+  assert.equal(verifyAlert({ ...link, action: 'unlink' }, alertSig, 1000), 'bad_signature');
+  assert.equal(verifyAlert(link, encodeBase58(new Uint8Array(64).fill(7)), 1000), 'bad_signature');
+  assert.equal(verifyAlert(link, alertSig, 1000 + 301), 'stale');
+  assert.equal(verifyAlert(link, alertSig, 1000 - 301), 'stale');
+  assert.equal(verifyAlert(link, alertSig, 1300), 'ok');
+  const profileMsg = buildProfileMessage({ ...fields, name: 'x', tickers: [], xHandle: 'y' });
+  assert.equal(verifyAlert(link, sig(profileMsg), 1000), 'bad_signature');
+  assert.equal(verifyProfileSignature(wallet, profileMsg, alertSig), false);
+  assert.equal(verifyProfileSignature(wallet, buildAlertMessage(link), alertSig), true); // sanity: same key, own message
+  assert.equal(verifyProfileSignature(wallet, profileMsg, sig(buildAlertMessage(link))), false);
 });

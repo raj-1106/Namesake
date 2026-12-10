@@ -7,11 +7,12 @@ import type { TestContext } from 'node:test';
 import { createServer } from '../src/api.ts';
 import type { ServerOptions } from '../src/api.ts';
 import { normalizeTokenInfo } from '../src/coingecko.ts';
-import type { TokenInfoResult } from '../src/coingecko.ts';
+import type { SearchResult, SearchResultList, TokenInfoResult } from '../src/coingecko.ts';
 import { openDb } from '../src/db.ts';
 import type { VerifyResult } from '../src/disown.ts';
 import { createEnricher } from '../src/enrich.ts';
 import type { Creator } from '../src/types.ts';
+import { hashCode } from '../src/telegram.ts';
 import { createSigner } from './sign.ts';
 
 const MINT = 'C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump';
@@ -95,7 +96,7 @@ function assertError(res: { status: number; body: any }, status: number, code: s
 test('health reports the cluster with CORS headers', async () => {
   const res = await call('GET', '/api/health');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { cluster: 'devnet', stream: { live: false, lastMessageAt: null } });
+  assert.deepEqual(res.body, { cluster: 'devnet', stream: { live: false, lastMessageAt: null }, alerts: null });
   assert.equal(res.headers.get('access-control-allow-origin'), 'http://web.local');
 });
 
@@ -115,6 +116,7 @@ test('health reports the stream live while its last frame is at most 120s old', 
   assert.deepEqual(await health(t, () => ({ subscribed: true, lastMessageAt: 880_000 })), {
     cluster: 'devnet',
     stream: { live: true, lastMessageAt: '1970-01-01T00:14:40.000Z' },
+    alerts: null,
   });
 });
 
@@ -122,6 +124,7 @@ test('health reports a stale, unsubscribed or silent stream as not live', async 
   assert.deepEqual(await health(t, () => ({ subscribed: true, lastMessageAt: 879_999 })), {
     cluster: 'devnet',
     stream: { live: false, lastMessageAt: '1970-01-01T00:14:39.999Z' },
+    alerts: null,
   });
   assert.equal(((await health(t, () => ({ subscribed: false, lastMessageAt: 1_000_000 }))) as any).stream.live, false);
   assert.deepEqual(((await health(t, () => ({ subscribed: true, lastMessageAt: null }))) as any).stream, {
@@ -134,7 +137,7 @@ test('answers a CORS preflight', async () => {
   const res = await fetch(`${base}/api/creators/${WALLET}`, { method: 'OPTIONS' });
   assert.equal(res.status, 204);
   assert.equal(res.headers.get('access-control-allow-origin'), 'http://web.local');
-  assert.equal(res.headers.get('access-control-allow-methods'), 'GET, PUT, POST, OPTIONS');
+  assert.equal(res.headers.get('access-control-allow-methods'), 'GET, PUT, POST, DELETE, OPTIONS');
   assert.equal(res.headers.get('access-control-allow-headers'), 'Content-Type');
 });
 
@@ -470,4 +473,221 @@ test('hides internal errors', async (t) => {
   const res = await call('GET', `/api/creators/${WALLET}`);
   assert.deepEqual(res.body, { error: { code: 'internal', message: 'Internal error' } });
   assert.equal(res.status, 500);
+});
+
+const hit = (mint: string, name: string, symbol: string, liquidityUsd: number | null): SearchResult => ({
+  mint,
+  pool: `pool-${mint}`,
+  name,
+  symbol,
+  poolCreatedAt: null,
+  liquidityUsd,
+  volume24hUsd: null,
+  buys24h: null,
+  sells24h: null,
+  buyers24h: null,
+});
+
+// A server of its own with search wired to a fake; `searched` records the queries that reached it.
+async function searching(t: TestContext, reply: SearchResultList | (() => Promise<SearchResultList>), extra: Partial<ServerOptions> = {}) {
+  const searched: string[] = [];
+  const other = createServer({
+    ...options,
+    searchPools: async (query) => {
+      searched.push(query);
+      return typeof reply === 'function' ? reply() : reply;
+    },
+    ...extra,
+  });
+  other.listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  t.after(() => {
+    other.closeAllConnections();
+    other.close();
+  });
+  const url = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+  const get = async (q: string, headers: Record<string, string> = {}) => {
+    const res = await fetch(`${url}/api/search?q=${encodeURIComponent(q)}`, { headers });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  return { get, searched };
+}
+
+test('search rejects an empty, short, long or control-character query', async (t) => {
+  const { get, searched } = await searching(t, { status: 'ok', data: [] });
+  for (const q of ['', ' a ', '$', 'x'.repeat(65), 'mi\nra']) assertError(await get(q), 400, 'invalid_query');
+  assert.deepEqual(searched, []);
+});
+
+test('search answers an empty list when nothing is found', async (t) => {
+  const { get } = await searching(t, { status: 'ok', data: [] });
+  assert.deepEqual((await get(' mira ')).body, { query: 'mira', network: 'solana', results: [] });
+});
+
+test('search keeps results matching by name or symbol, or whose mint is the query, and drops the rest', async (t) => {
+  const data = [
+    hit(OTHER_MINT, 'Other', 'OTH', 9),
+    hit('A1', 'Mira Coin', 'XYZ', 5),
+    hit('A2', 'Zed', 'MIRA', 7),
+    hit(MINT, 'Unrelated', 'UNR', 1),
+  ];
+  const { get } = await searching(t, { status: 'ok', data });
+  assert.deepEqual((await get('mira')).body.results.map((r: any) => r.mint), ['A1', 'A2']);
+  assert.deepEqual((await get(MINT)).body.results.map((r: any) => r.mint), [MINT]);
+});
+
+test('search lists at most 20, keeping the order it is given', async (t) => {
+  const data = Array.from({ length: 25 }, (_, i) => hit(`M${24 - i}`, 'Mira', 'MIRA', 24 - i));
+  const { get } = await searching(t, { status: 'ok', data });
+  const results = (await get('mira')).body.results;
+  assert.equal(results.length, 20);
+  assert.equal(results[0].mint, 'M24');
+});
+
+test('search answers 502 when CoinGecko fails, without the key, and does not cache the failure', async (t) => {
+  let reply: SearchResultList = { status: 'error', message: 'HTTP 500' };
+  const { get, searched } = await searching(t, async () => reply);
+  const failed = await get('mira');
+  assertError(failed, 502, 'search_unavailable');
+  assert.ok(!JSON.stringify(failed.body).includes('HTTP 500'));
+  reply = { status: 'ok', data: [hit('A1', 'Mira', 'MIRA', 1)] };
+  assert.equal((await get('mira')).body.results.length, 1);
+  assert.equal(searched.length, 2);
+});
+
+test('search answers a repeated query from its cache, without the CoinGecko budget', async (t) => {
+  const { get, searched } = await searching(t, { status: 'ok', data: [] }, { searchCallsPerMin: 1 });
+  assert.equal((await get('mira')).status, 200);
+  assert.equal((await get(' $MIRA ')).status, 200);
+  assert.deepEqual(searched, ['mira']);
+  assertError(await get('other'), 429, 'rate_limited');
+});
+
+test('search limits each client address, the proxy key naming the visitor', async (t) => {
+  const { get } = await searching(t, { status: 'ok', data: [] }, { searchesPerIpPerMin: 5, searchCallsPerMin: 100, proxyKey: 'k' });
+  for (let i = 0; i < 5; i++) assert.equal((await get(`mira${i}`)).status, 200);
+  assertError(await get('mira5'), 429, 'rate_limited');
+  const visitor = { 'x-namesake-proxy-key': 'k', 'x-namesake-client-ip': '9.9.9.9' };
+  assert.equal((await get('mira6', visitor)).status, 200);
+});
+
+// A server of its own with alerts on (or off), so rate limits are separate.
+async function alerting(t: TestContext, extra: Partial<ServerOptions> = { alerts: { botUsername: 'NamesakeBot' } }) {
+  const other = createServer({ ...options, ...extra });
+  other.listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  t.after(() => {
+    other.closeAllConnections();
+    other.close();
+  });
+  const url = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+  return async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(url + path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, headers: res.headers, body: (await res.json()) as any };
+  };
+}
+
+const alertPath = (wallet: string, suffix = 'alert-link') => `/api/creators/${wallet}/${suffix}`;
+
+test('alert-link answers a t.me link whose code is stored only as a hash', async (t) => {
+  const send = await alerting(t);
+  assert.equal((await put(profile, signerD.wallet)).status, 200);
+  const res = await send('POST', alertPath(signerD.wallet), signerD.alertBody('link', 1000));
+  assert.equal(res.status, 201);
+  assert.equal(res.body.expiresAt, 1900);
+  const code = new URL(res.body.url).searchParams.get('start')!;
+  assert.equal(res.body.url, `https://t.me/NamesakeBot?start=${code}`);
+  assert.equal(db.consumeAlertCode(hashCode(code), 1000), signerD.wallet);
+});
+
+test('alert-link rejects bad, profile-signed and stale signatures and a replayed nonce', async (t) => {
+  const send = await alerting(t);
+  const path = alertPath(signerD.wallet);
+  const good = signerD.alertBody('link', 1000);
+  assertError(await send('POST', path, { ...good, signature: signerB.alertBody('link', 1000).signature }), 401, 'bad_signature');
+  const { nonce, issuedAt, signature } = signerD.profileBody(profile, 1000);
+  assertError(await send('POST', path, { nonce, issuedAt, signature }), 401, 'bad_signature');
+  assertError(await send('POST', path, signerD.alertBody('link', 1000 - 301)), 401, 'stale_message');
+  assertError(await send('POST', path, signerD.alertBody('unlink', 1000, good.nonce)), 401, 'bad_signature');
+  assert.equal((await send('POST', path, good)).status, 201);
+  assertError(await send('POST', path, good), 409, 'nonce_used');
+  assertError(await send('POST', path, { ...good, nonce: 'short' }), 400, 'invalid_body');
+});
+
+test('alert routes answer 404 for a wallet without a profile', async (t) => {
+  const send = await alerting(t);
+  const stranger = createSigner();
+  const body = stranger.alertBody('link', 1000);
+  assertError(await send('POST', alertPath(stranger.wallet), body), 404, 'not_found');
+  assertError(await send('GET', alertPath(stranger.wallet, 'alerts')), 404, 'not_found');
+});
+
+test('alert routes answer 503 and health shows no alerts when no bot is configured', async (t) => {
+  const send = await alerting(t, {});
+  const body = signerD.alertBody('link', 1000);
+  assertError(await send('POST', alertPath(signerD.wallet), body), 503, 'alerts_disabled');
+  assertError(await send('DELETE', alertPath(signerD.wallet), body), 503, 'alerts_disabled');
+  assertError(await send('GET', alertPath(signerD.wallet, 'alerts')), 503, 'alerts_disabled');
+  assert.equal((await send('GET', '/api/health')).body.alerts, null);
+});
+
+test('health names the bot when alerts are on', async (t) => {
+  const send = await alerting(t);
+  assert.deepEqual((await send('GET', '/api/health')).body.alerts, { botUsername: 'NamesakeBot' });
+});
+
+test('alert-link DELETE unlinks every chat and alerts counts what is left', async (t) => {
+  const send = await alerting(t);
+  db.addAlertChat(signerD.wallet, '111');
+  db.addAlertChat(signerD.wallet, '222');
+  assert.deepEqual((await send('GET', alertPath(signerD.wallet, 'alerts'))).body, { linkedChats: 2 });
+  const res = await send('DELETE', alertPath(signerD.wallet), signerD.alertBody('unlink', 1000));
+  assert.deepEqual([res.status, res.body], [200, { unlinked: 2 }]);
+  assert.deepEqual((await send('GET', alertPath(signerD.wallet, 'alerts'))).body, { linkedChats: 0 });
+});
+
+test('alert-link shares the profile rate limit', async (t) => {
+  const send = await alerting(t, { alerts: { botUsername: 'B' }, profilePutsPerMin: 2 });
+  for (let i = 0; i < 2; i++) assert.equal((await send('POST', alertPath(signerD.wallet), signerD.alertBody('link', 1000))).status, 201);
+  assertError(await send('POST', alertPath(signerD.wallet), signerD.alertBody('link', 1000)), 429, 'rate_limited');
+});
+
+test('CORS preflight allows DELETE with the same headers as PUT', async () => {
+  const res = await fetch(base + alertPath(WALLET), { method: 'OPTIONS' });
+  assert.equal(res.status, 204);
+  assert.match(res.headers.get('access-control-allow-methods')!, /DELETE/);
+  assert.equal(res.headers.get('access-control-allow-headers'), 'Content-Type');
+});
+
+test('creator suffixes other than matches and alerts are not served as matches', async () => {
+  assertError(await call('GET', alertPath(WALLET)), 404, 'not_found');
+  assertError(await call('GET', alertPath(WALLET, 'other')), 404, 'not_found');
+  assert.equal(Array.isArray((await call('GET', alertPath(WALLET, 'matches'))).body.matches), true);
+});
+
+test('alert routes answer 400 for a body that is not an object', async (t) => {
+  const send = await alerting(t);
+  for (const body of [null, 5, [], 'x']) {
+    for (const method of ['POST', 'DELETE']) assertError(await send(method, alertPath(signerD.wallet), body), 400, 'invalid_body');
+  }
+});
+
+test('search keys the cache on the raw text of an address, not its normal form', async (t) => {
+  const other = OTHER_MINT.replace('3eie', '3Eie');
+  const { get, searched } = await searching(t, { status: 'ok', data: [hit(OTHER_MINT, 'Other', 'OTH', 1)] });
+  assert.equal((await get(OTHER_MINT)).body.query, OTHER_MINT);
+  assert.equal((await get(other)).body.query, other);
+  assert.deepEqual(searched, [OTHER_MINT, other]);
+  await get('Mira');
+  await get('mira');
+  assert.equal(searched.length, 3);
+});
+
+test('unlink revokes outstanding link codes', async (t) => {
+  const send = await alerting(t);
+  db.createAlertCode('stale-code', signerD.wallet, 5000);
+  db.createAlertCode('other-wallet', WALLET_2, 5000);
+  assert.equal((await send('DELETE', alertPath(signerD.wallet), signerD.alertBody('unlink', 1000))).status, 200);
+  assert.equal(db.consumeAlertCode('stale-code', 1000), null);
+  assert.equal(db.consumeAlertCode('other-wallet', 1000), WALLET_2);
 });

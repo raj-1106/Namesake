@@ -1,11 +1,14 @@
 // Usage: npm start -- [term...]
+import { alertMessages } from './alert-targets.ts';
 import { createServer, trimOrigin } from './api.ts';
-import { fetchTokenInfo, fetchTokenPools, fetchWalletTrades } from './coingecko.ts';
+import { fetchSearchPools, fetchTokenInfo, fetchTokenPools, fetchWalletTrades } from './coingecko.ts';
 import { openDb } from './db.ts';
 import { rpcUrlFor, verifyDisown } from './disown.ts';
 import { createEnricher } from './enrich.ts';
 import { listen } from './listener.ts';
+import type { TokenEvent } from './listener.ts';
 import { matches } from './match.ts';
+import { createBot } from './telegram.ts';
 import { createWatchList } from './watch.ts';
 
 const apiKey = process.env.COINGECKO_API_KEY;
@@ -35,6 +38,8 @@ const trustProxyHops = intEnv('TRUST_PROXY_HOPS', 0, 0);
 const coingeckoCallsPerMin = intEnv('COINGECKO_CALLS_PER_MIN', 30, 1);
 const coingeckoPublicCallsPerMin = intEnv('COINGECKO_PUBLIC_CALLS_PER_MIN', 15, 1);
 const rpcCallsPerMin = intEnv('RPC_CALLS_PER_MIN', 60, 1);
+const searchesPerIpPerMin = intEnv('SEARCHES_PER_IP_PER_MIN', 5, 1);
+const searchCallsPerMin = intEnv('COINGECKO_SEARCH_CALLS_PER_MIN', 10, 1);
 const publicLookupsPerIpPerMin = intEnv('PUBLIC_LOOKUPS_PER_IP_PER_MIN', 2, 1);
 
 const port = Number(process.env.PORT || 8787);
@@ -45,6 +50,11 @@ const now = () => Math.floor(Date.now() / 1000);
 const RECHECK_MS = 5 * 60_000;
 
 const db = openDb('namesake.db');
+const webOrigin = trimOrigin(process.env.WEB_ORIGIN || 'http://localhost:3000');
+// Alerts need both; the token only ever comes from here and is never logged.
+const botToken = process.env.TELEGRAM_BOT_TOKEN;
+const botUsername = process.env.TELEGRAM_BOT_USERNAME;
+const bot = botToken && botUsername ? createBot({ token: botToken, username: botUsername, db, now, log: console.log }) : null;
 // Separate budgets, so public mint lookups cannot starve the listener.
 const enrichment = {
   db,
@@ -60,18 +70,34 @@ const watch = createWatchList(process.argv.slice(2));
 for (const creator of db.listCreators()) watch.setCreator(creator);
 let seen = 0;
 
+// A failed alert must never stop the stream loop.
+function alert(event: TokenEvent, terms: string[], notified: Set<string>) {
+  if (!bot) return;
+  try {
+    for (const { wallets, text } of alertMessages(event, terms, watch.walletsFor, webOrigin, notified)) bot.notify(wallets, text);
+  } catch (e) {
+    console.error('Alert failed:', e instanceof Error ? e.message : 'unknown error');
+  }
+}
+
 const stream = listen(apiKey, (event) => {
   seen++;
+  const saved: string[] = [];
+  const notified = new Set<string>(); // one message per wallet and event
   for (const term of watch.terms()) {
     if (matches(term, event.name, event.symbol) && db.saveMatch(term, event)) {
       console.log(`Match "${term}": ${event.name} ($${event.symbol}) ${event.mint}`);
+      saved.push(term);
       const check = (maxAge?: number) =>
         enricher
           .get(event.mint, maxAge)
           .then((info) => {
             if (!info?.twitterHandle) return;
             for (const handle of watch.handleMatches(info.twitterHandle)) {
-              if (db.saveMatch(handle, event)) console.log(`Handle match "@${handle}": ${event.mint}`);
+              if (db.saveMatch(handle, event)) {
+                console.log(`Handle match "@${handle}": ${event.mint}`);
+                alert(event, [handle], notified);
+              }
             }
           })
           .catch((e) => console.error('Enrichment failed:', e));
@@ -79,6 +105,7 @@ const stream = listen(apiKey, (event) => {
       setTimeout(() => void check(60), RECHECK_MS).unref();
     }
   }
+  alert(event, saved, notified);
 });
 
 const server = createServer({
@@ -86,7 +113,7 @@ const server = createServer({
   enricher: publicEnricher,
   verifyDisown: (signature) => verifyDisown(signature, { rpcUrl }),
   cluster,
-  webOrigin: trimOrigin(process.env.WEB_ORIGIN || 'http://localhost:3000'),
+  webOrigin,
   onCreatorChange: (creator) => watch.setCreator(creator),
   now,
   rpcCallsPerMin,
@@ -94,7 +121,12 @@ const server = createServer({
   streamStatus: stream.status,
   publicLookupsPerIpPerMin,
   proxyKey: process.env.NAMESAKE_PROXY_KEY || undefined,
+  searchPools: (query) => fetchSearchPools(query, { apiKey }),
+  searchesPerIpPerMin,
+  searchCallsPerMin,
+  alerts: bot ? { botUsername: botUsername! } : undefined,
 });
+bot?.start();
 server.listen(port, () => console.log(`Listening on port ${port} (${cluster})`));
 
 let stopping = false;
@@ -103,7 +135,8 @@ const shutdown = () => {
   stopping = true;
   setTimeout(() => process.exit(1), 10_000).unref();
   stream.stop();
-  server.close(() => {
+  server.close(async () => {
+    await bot?.stop();
     db.close();
     process.exit(0);
   });

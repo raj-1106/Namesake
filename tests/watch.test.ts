@@ -54,3 +54,13 @@ test('matches a token X handle against creator handles, ignoring case and @', ()
   watch.setCreator({ ...creator, xHandle: 'other' });
   assert.deepEqual(watch.handleMatches('mira_q'), ['mira_q']);
 });
+
+test('walletsFor returns every wallet with the term, normalized', () => {
+  const watch = createWatchList(['fixed']);
+  watch.setCreator(creator);
+  watch.setCreator({ ...creator, wallet: 'wallet-b', name: 'Odo', tickers: ['$MIRA'], xHandle: '@odo_x' });
+  assert.deepEqual(watch.walletsFor('mira').sort(), ['wallet-a', 'wallet-b']);
+  assert.deepEqual(watch.walletsFor('@ODO_x'), ['wallet-b']);
+  assert.deepEqual(watch.walletsFor('fixed'), []);
+  assert.deepEqual(watch.walletsFor('unknown'), []);
+});

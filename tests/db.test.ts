@@ -141,3 +141,63 @@ test('finds a match by mint and round-trips enrichment rows', () => {
   assert.deepEqual(db.getEnrichmentRow('mint-a'), { status: 'ok', data, fetchedAt: 2 });
   db.close();
 });
+
+test('alert codes are single use and expire', () => {
+  const db = openDb(':memory:');
+  db.createAlertCode('h1', 'w1', 200);
+  db.createAlertCode('h2', 'w2', 100);
+  assert.equal(db.consumeAlertCode('h2', 100), null); // expired exactly at expires_at
+  assert.equal(db.consumeAlertCode('h1', 150), 'w1');
+  assert.equal(db.consumeAlertCode('h1', 150), null); // already used
+  assert.equal(db.consumeAlertCode('nope', 150), null);
+  db.close();
+});
+
+test('consuming a code purges expired ones', () => {
+  const raw = openDb(':memory:');
+  raw.createAlertCode('old', 'w1', 10);
+  raw.createAlertCode('new', 'w1', 500);
+  assert.equal(raw.consumeAlertCode('new', 100), 'w1');
+  // purged on the previous call, so even a clock that went back cannot revive it
+  assert.equal(raw.consumeAlertCode('old', 0), null);
+  raw.close();
+});
+
+test('alert chats add, list, count and remove', () => {
+  const db = openDb(':memory:');
+  db.addAlertChat('w1', 'c1');
+  db.addAlertChat('w1', 'c1'); // idempotent
+  db.addAlertChat('w1', 'c2');
+  db.addAlertChat('w2', 'c1');
+  assert.equal(db.alertChatCount('w1'), 2);
+  assert.deepEqual(db.alertChats(['w1', 'w2']).sort((a, b) => (a.wallet + a.chatId).localeCompare(b.wallet + b.chatId)), [
+    { wallet: 'w1', chatId: 'c1' },
+    { wallet: 'w1', chatId: 'c2' },
+    { wallet: 'w2', chatId: 'c1' },
+  ]);
+  assert.deepEqual(db.alertChats([]), []);
+  db.removeAlertChat('c1');
+  assert.deepEqual(db.alertChats(['w1', 'w2']), [{ wallet: 'w1', chatId: 'c2' }]);
+  assert.equal(db.removeAlertChatsForWallet('w1'), 1);
+  assert.equal(db.removeAlertChatsForWallet('w1'), 0);
+  assert.equal(db.alertChatCount('w1'), 0);
+  db.close();
+});
+
+test('removeAlertCodesForWallet drops only that wallet\'s codes', () => {
+  const raw = openDb(':memory:');
+  raw.createAlertCode('a', 'w1', 500);
+  raw.createAlertCode('b', 'w2', 500);
+  raw.removeAlertCodesForWallet('w1');
+  assert.equal(raw.consumeAlertCode('a', 100), null);
+  assert.equal(raw.consumeAlertCode('b', 100), 'w2');
+  raw.close();
+});
+
+test('creating a code purges expired ones', () => {
+  const raw = openDb(':memory:');
+  raw.createAlertCode('old', 'w1', 10);
+  raw.createAlertCode('new', 'w1', 500, 100);
+  assert.equal(raw.consumeAlertCode('old', 0), null); // gone, though the clock went back
+  raw.close();
+});

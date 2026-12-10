@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckForm } from "../components/namesake/check-form";
 import { ExampleResults } from "../components/namesake/example-results";
+import { NameSearch } from "../components/namesake/name-search";
 import { sampleMode } from "../lib/cluster";
 import { SAMPLE_MINTS } from "../lib/namesake";
 
@@ -35,13 +36,14 @@ export default function CheckPage() {
           <CheckForm />
         </CardContent>
       </Card>
+      <NameSearch />
       <ExampleResults />
       <div className="space-y-1 rounded-xl border border-border bg-muted p-5 text-base">
         <h2 className="poster text-2xl">Where do I find the address?</h2>
         <p className="text-muted-foreground">
           Wherever you saw the coin, look for “contract address”, “CA” or “mint”
-          and tap copy. Don&apos;t search by name: anyone can copy a name,
-          nobody can copy an address.
+          and tap copy. A name can be copied by anyone. Before you buy, check
+          the address, not the name.
         </p>
       </div>
       {sampleMode && (

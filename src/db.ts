@@ -85,6 +85,16 @@ export function openDb(path: string) {
       expires_at INTEGER NOT NULL,
       PRIMARY KEY (wallet, nonce)
     );
+    CREATE TABLE IF NOT EXISTS alert_codes (
+      code_hash TEXT PRIMARY KEY,
+      wallet TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS alert_chats (
+      wallet TEXT NOT NULL,
+      chat_id TEXT NOT NULL,
+      PRIMARY KEY (wallet, chat_id)
+    );
   `);
 
   // Any change must be verified again, or a verified wallet could take on another identity.
@@ -117,6 +127,15 @@ export function openDb(path: string) {
 
   const pruneNonces = db.prepare('DELETE FROM used_nonces WHERE expires_at <= ?');
   const addNonce = db.prepare('INSERT OR IGNORE INTO used_nonces (wallet, nonce, expires_at) VALUES (?, ?, ?)');
+
+  const addCode = db.prepare('INSERT OR REPLACE INTO alert_codes (code_hash, wallet, expires_at) VALUES (?, ?, ?)');
+  const dropWalletCodes = db.prepare('DELETE FROM alert_codes WHERE wallet = ?');
+  const pruneCodes = db.prepare('DELETE FROM alert_codes WHERE expires_at <= ?');
+  const takeCode = db.prepare('DELETE FROM alert_codes WHERE code_hash = ? AND expires_at > ? RETURNING wallet');
+  const addChat = db.prepare('INSERT OR IGNORE INTO alert_chats (wallet, chat_id) VALUES (?, ?)');
+  const dropChat = db.prepare('DELETE FROM alert_chats WHERE chat_id = ?');
+  const dropWalletChats = db.prepare('DELETE FROM alert_chats WHERE wallet = ?');
+  const countChats = db.prepare('SELECT COUNT(*) AS n FROM alert_chats WHERE wallet = ?');
 
   const getCreator = (wallet: string): Creator | null => {
     const row = creatorByWallet.get(wallet);
@@ -169,6 +188,39 @@ export function openDb(path: string) {
     putEnrichmentRow(mint: string, row: EnrichmentRow): void {
       putEnrichment.run(mint, row.status, row.data && JSON.stringify(row.data), row.fetchedAt);
     },
+    /** Stores only the hash of a one-time Telegram link code. */
+    createAlertCode(codeHash: string, wallet: string, expiresAt: number, now?: number): void {
+      if (now !== undefined) pruneCodes.run(now);
+      addCode.run(codeHash, wallet, expiresAt);
+    },
+    /** The wallet the code was made for, or null if unknown, expired or already used. Expired codes are dropped first. */
+    consumeAlertCode(codeHash: string, now: number): string | null {
+      pruneCodes.run(now);
+      const row: any = takeCode.get(codeHash, now);
+      return row ? row.wallet : null;
+    },
+    addAlertChat(wallet: string, chatId: string): void {
+      addChat.run(wallet, chatId);
+    },
+    /** Unlinks this chat from every wallet. */
+    removeAlertChat(chatId: string): void {
+      dropChat.run(chatId);
+    },
+    /** Revokes every outstanding link code of this wallet. */
+    removeAlertCodesForWallet(wallet: string): void {
+      dropWalletCodes.run(wallet);
+    },
+    /** Returns how many chats were unlinked. */
+    removeAlertChatsForWallet: (wallet: string): number => Number(dropWalletChats.run(wallet).changes),
+    alertChats(wallets: string[]): { wallet: string; chatId: string }[] {
+      if (wallets.length === 0) return [];
+      const marks = wallets.map(() => '?').join(',');
+      return db
+        .prepare(`SELECT wallet, chat_id FROM alert_chats WHERE wallet IN (${marks})`)
+        .all(...wallets)
+        .map((row: any) => ({ wallet: row.wallet, chatId: row.chat_id }));
+    },
+    alertChatCount: (wallet: string): number => Number((countChats.get(wallet) as any).n),
     close: () => db.close(),
   };
 }

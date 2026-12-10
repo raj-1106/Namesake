@@ -112,7 +112,7 @@ async function fetchOnchain<T>(
 ): Promise<{ status: 'ok'; data: T } | { status: 'not_found' } | { status: 'error'; message: string }> {
   const { apiKey, fetchImpl = fetch, timeoutMs = 5000, baseUrl = 'https://pro-api.coingecko.com/api/v3' } = opts;
   try {
-    const res = await fetchImpl(`${baseUrl}/onchain/networks/solana/${path}`, {
+    const res = await fetchImpl(`${baseUrl}/onchain/${path}`, {
       headers: { accept: 'application/json', 'x-cg-pro-api-key': apiKey },
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -127,13 +127,13 @@ async function fetchOnchain<T>(
 
 export const fetchTokenInfo = (mint: string, opts: FetchTokenInfoOptions): Promise<TokenInfoResult> =>
   fetchOnchain(
-    `tokens/${encodeURIComponent(mint)}/info`,
+    `networks/solana/tokens/${encodeURIComponent(mint)}/info`,
     (body) => normalizeTokenInfo(body, Math.floor(Date.now() / 1000)),
     opts,
   );
 
 export const fetchTokenPools = (mint: string, opts: FetchTokenInfoOptions): Promise<PoolsResult> =>
-  fetchOnchain(`tokens/${encodeURIComponent(mint)}/pools`, normalizeTokenPools, opts);
+  fetchOnchain(`networks/solana/tokens/${encodeURIComponent(mint)}/pools`, normalizeTokenPools, opts);
 
 /** The developer wallet's trades of one mint, over the endpoint's default window (the last 7 days). */
 export const fetchWalletTrades = (
@@ -142,7 +142,68 @@ export const fetchWalletTrades = (
   opts: FetchTokenInfoOptions,
 ): Promise<WalletTradesResult> =>
   fetchOnchain(
-    `wallets/${encodeURIComponent(developer)}/trades?token=${encodeURIComponent(mint)}`,
+    `networks/solana/wallets/${encodeURIComponent(developer)}/trades?token=${encodeURIComponent(mint)}`,
     (body) => normalizeWalletTrades(body, developer, mint),
     opts,
   );
+
+export interface SearchResult {
+  mint: string;
+  pool: string;
+  name: string;
+  symbol: string;
+  poolCreatedAt: string | null;
+  liquidityUsd: number | null;
+  volume24hUsd: number | null;
+  buys24h: number | null;
+  sells24h: number | null;
+  buyers24h: number | null;
+}
+
+export type SearchResultList = { status: 'ok'; data: SearchResult[] } | { status: 'error'; message: string };
+
+// A pool with no known liquidity ranks last.
+const liquidity = (r: SearchResult): number => r.liquidityUsd ?? -1;
+
+/** One result per mint, from its most liquid pool, most liquid first. Pools whose token is not included are dropped. */
+export function normalizeSearchPools(raw: any): SearchResult[] {
+  const pools = raw?.data;
+  if (!Array.isArray(pools)) throw new Error('search pools: data is not a list');
+  const tokens = new Map<string, any>();
+  for (const t of Array.isArray(raw.included) ? raw.included : []) {
+    if (t?.type === 'token' && str(t.id)) tokens.set(t.id, t.attributes);
+  }
+  const best = new Map<string, SearchResult>();
+  for (const p of pools) {
+    const a = p?.attributes;
+    const id = str(p?.relationships?.base_token?.data?.id);
+    const token = id ? tokens.get(id) : undefined;
+    const mint = bareAddress(token?.address) ?? bareAddress(id);
+    if (!a || !mint || !str(a.address) || !str(token?.name) || !str(token?.symbol)) continue;
+    const h24 = a.transactions?.h24;
+    const result: SearchResult = {
+      mint,
+      pool: a.address,
+      name: token.name,
+      symbol: token.symbol,
+      poolCreatedAt: str(a.pool_created_at),
+      liquidityUsd: parseNum(a.reserve_in_usd),
+      volume24hUsd: parseNum(a.volume_usd?.h24),
+      buys24h: count(h24?.buys),
+      sells24h: count(h24?.sells),
+      buyers24h: count(h24?.buyers),
+    };
+    const kept = best.get(mint);
+    if (!kept || liquidity(result) > liquidity(kept)) best.set(mint, result);
+  }
+  return [...best.values()].sort((a, b) => liquidity(b) - liquidity(a));
+}
+
+export async function fetchSearchPools(query: string, opts: FetchTokenInfoOptions): Promise<SearchResultList> {
+  const res = await fetchOnchain(
+    `search/pools?query=${encodeURIComponent(query)}&network=solana&include=base_token`,
+    normalizeSearchPools,
+    opts,
+  );
+  return res.status === 'not_found' ? { status: 'error', message: 'HTTP 404' } : res;
+}

@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Nameplate } from "../../components/namesake/art";
+import { AlertLink } from "../../components/namesake/alert-link";
 import { DisownByAddress } from "../../components/namesake/disown-by-address";
 import { MatchCard } from "../../components/namesake/match-card";
 import { WalletButton } from "../../components/wallet-button";
@@ -224,6 +225,7 @@ export default function MatchesPage() {
         </div>
         <WalletButton className="w-full sm:w-72" />
       </div>
+      <AlertLink key={wallet} wallet={wallet} />
       {byMint.size === 0 ? (
         <div
           data-testid="empty-matches"

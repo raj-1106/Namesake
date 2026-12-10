@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fetchTokenInfo, fetchTokenPools, fetchWalletTrades, normalizeTokenInfo } from '../src/coingecko.ts';
+import { fetchSearchPools, fetchTokenInfo, fetchTokenPools, fetchWalletTrades, normalizeTokenInfo } from '../src/coingecko.ts';
 
 const MINT = 'C2K27731JhWeypJ8UgiKaf5D7jFn8mHdoVtcvuvJpump';
 const fixture = readFileSync(new URL(`./fixtures/coingecko-info-${MINT}.json`, import.meta.url), 'utf8');
@@ -219,4 +219,80 @@ test('maps wallet trades failures like token info failures', async () => {
     assert.equal(result.status, 'error');
     assert.ok(!JSON.stringify(result).includes(KEY));
   }
+});
+
+const pool = (address: string, base: string, reserve: string | null, h24 = { buys: 5, sells: 2, buyers: 3, sellers: 1 }) => ({
+  id: `solana_${address}`,
+  attributes: {
+    address,
+    name: 'X / SOL',
+    pool_created_at: '2026-01-01T00:00:00Z',
+    reserve_in_usd: reserve,
+    volume_usd: { h24: '1234.5' },
+    transactions: { h24 },
+  },
+  relationships: { base_token: { data: { id: `solana_${base}`, type: 'token' } } },
+});
+const token = (mint: string, name: string, symbol: string) => ({
+  id: `solana_${mint}`,
+  type: 'token',
+  attributes: { name, symbol, address: mint },
+});
+const search = (data: unknown[], included: unknown[]) => JSON.stringify({ data, included });
+
+test('search requests the search pools endpoint with the key header', async () => {
+  const calls: [string, RequestInit][] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    calls.push([url, init]);
+    return new Response(search([], []));
+  }) as unknown as typeof fetch;
+  assert.deepEqual(await fetchSearchPools('mira q', { apiKey: KEY, fetchImpl }), { status: 'ok', data: [] });
+  assert.equal(
+    calls[0][0],
+    'https://pro-api.coingecko.com/api/v3/onchain/search/pools?query=mira%20q&network=solana&include=base_token',
+  );
+  assert.equal(new Headers(calls[0][1].headers).get('x-cg-pro-api-key'), KEY);
+});
+
+test('search merges pools of one mint into the most liquid, sorts by liquidity and parses strings', async () => {
+  const body = search(
+    [pool('p1', 'A', '100.5'), pool('p2', 'A', '900'), pool('p3', 'B', '2000'), pool('p4', 'C', null), pool('p5', 'Z', '5')],
+    [token('A', 'Mira', 'MIRA'), token('B', 'Mira Two', 'MR2'), token('C', 'Mira Three', 'MR3')],
+  );
+  const result = await fetchSearchPools('mira', { apiKey: KEY, fetchImpl: responding(200, body) });
+  assert.equal(result.status, 'ok');
+  const data = result.status === 'ok' ? result.data : [];
+  assert.deepEqual(data.map((r) => [r.mint, r.pool, r.liquidityUsd]), [['B', 'p3', 2000], ['A', 'p2', 900], ['C', 'p4', null]]);
+  assert.deepEqual(data[1], {
+    mint: 'A',
+    pool: 'p2',
+    name: 'Mira',
+    symbol: 'MIRA',
+    poolCreatedAt: '2026-01-01T00:00:00Z',
+    liquidityUsd: 900,
+    volume24hUsd: 1234.5,
+    buys24h: 5,
+    sells24h: 2,
+    buyers24h: 3,
+  });
+});
+
+test('search maps failures and bad JSON to error without leaking the key', async () => {
+  for (const fetchImpl of [responding(500, KEY), responding(404, '{}'), responding(200, 'not json'), responding(200, '{}')]) {
+    const result = await fetchSearchPools('mira', { apiKey: KEY, fetchImpl });
+    assert.equal(result.status, 'error');
+    assert.ok(!JSON.stringify(result).includes(KEY));
+  }
+  const failing = (async () => {
+    throw new Error(`connect failed for ${KEY}`);
+  }) as typeof fetch;
+  const result = await fetchSearchPools('mira', { apiKey: KEY, fetchImpl: failing });
+  assert.deepEqual(result, { status: 'error', message: 'connect failed for [redacted]' });
+});
+
+test('search times out on a fetch that never resolves', async () => {
+  const hanging = ((_url: string, init: RequestInit) =>
+    new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))) as unknown as typeof fetch;
+  const result = await fetchSearchPools('mira', { apiKey: KEY, fetchImpl: hanging, timeoutMs: 20 });
+  assert.equal(result.status, 'error');
 });

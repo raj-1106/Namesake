@@ -16,6 +16,8 @@ test("the check page shows both kinds of result, labelled as made up", async () 
   expect(examples.textContent).toContain("No one has disowned this coin.");
   expect(examples.textContent).toContain("We haven't confirmed who.");
   screen.getByText(/see if someone has publicly said it isn.t theirs/);
+  screen.getByText(/A name can be copied by anyone/);
+  screen.getByRole("heading", { name: "Search by name" });
   expect(
     screen.getByRole("link", { name: "Watch my name →" }).getAttribute("href")
   ).toBe("/creator");

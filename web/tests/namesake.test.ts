@@ -1,11 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  buildAlertMessage,
   checkDisown,
   clientIpFrom,
   disownMemo,
   getMintReport,
   headlineDisown,
   recordDisown,
+  searchName,
   SAMPLE_MINTS,
   verdict,
   type Disown,
@@ -126,4 +128,100 @@ test("headlineDisown prefers the newest verified, then the newest", () => {
     newVerified
   );
   expect(headlineDisown([])).toBeUndefined();
+});
+
+test("searchName asks the API and keeps the query encoded", async () => {
+  const data = { query: "a b", network: "solana", results: [] };
+  const { api, fetch } = await liveApi(() => Response.json(data));
+
+  expect(await api.searchName("a b")).toEqual({ data, sample: false });
+  expect(fetch.mock.calls[0][0]).toBe("http://api.test/api/search?q=a%20b");
+});
+
+test.each([
+  [400, "invalid_query"],
+  [429, "rate_limited"],
+  [502, "search_unavailable"],
+])("a search %i becomes ApiError %s", async (status, code) => {
+  const { api } = await liveApi(() =>
+    Response.json({ error: { code, message: "no" } }, { status })
+  );
+
+  await expect(api.searchName("quell")).rejects.toMatchObject({ status, code });
+});
+
+test("sample search returns labelled, made-up coins and rejects short queries", async () => {
+  const found = await searchName("quell");
+  expect(found.sample).toBe(true);
+  expect(found.data.results.length).toBeGreaterThan(0);
+  expect(found.data.results.every((r) => r.name.startsWith("Sample"))).toBe(
+    true
+  );
+  await expect(searchName("q")).rejects.toMatchObject({
+    code: "invalid_query",
+  });
+});
+
+test("buildAlertMessage builds the exact text the server checks", () => {
+  expect(
+    buildAlertMessage({
+      site: "https://namesake.test",
+      cluster: "mainnet-beta",
+      wallet: "Wallet1",
+      action: "link",
+      nonce: "abc123",
+      issuedAt: 1796436000,
+    })
+  ).toBe(
+    [
+      "Namesake alerts",
+      "site: https://namesake.test",
+      "cluster: mainnet-beta",
+      "wallet: Wallet1",
+      "action: link",
+      "nonce: abc123",
+      "issued: 1796436000",
+    ].join("\n")
+  );
+});
+
+test("alert client functions use the right method, path and body", async () => {
+  const proof = { nonce: "n", issuedAt: 1, signature: "sig" };
+  const { api, fetch } = await liveApi(() => Response.json({}));
+  const last = () => fetch.mock.lastCall!;
+
+  await api.requestAlertLink("w/1", proof);
+  expect(last()[0]).toBe("http://api.test/api/creators/w%2F1/alert-link");
+  expect(last()[1]).toMatchObject({
+    method: "POST",
+    body: JSON.stringify(proof),
+  });
+
+  await api.removeAlertLink("w", proof);
+  expect(last()[0]).toBe("http://api.test/api/creators/w/alert-link");
+  expect(last()[1]).toMatchObject({
+    method: "DELETE",
+    body: JSON.stringify(proof),
+  });
+
+  await api.getAlertStatus("w");
+  expect(last()[0]).toBe("http://api.test/api/creators/w/alerts");
+  expect(last()[1]).toMatchObject({ method: "GET", body: undefined });
+});
+
+test("alert errors keep their codes, and health passes the bot through", async () => {
+  const { api } = await liveApi(() =>
+    Response.json(
+      { error: { code: "nonce_used", message: "used" } },
+      { status: 409 }
+    )
+  );
+  await expect(api.getAlertStatus("w")).rejects.toMatchObject({
+    status: 409,
+    code: "nonce_used",
+  });
+
+  const health = { cluster: "devnet", alerts: { botUsername: "NamesakeBot" } };
+  const live = await liveApi(() => Response.json(health));
+  expect(await live.api.getHealth()).toEqual(health);
 });

@@ -50,6 +50,71 @@ export function buildProfileMessage({
   ].join("\n");
 }
 
+export type AlertAction = "link" | "unlink";
+
+// The backend rebuilds this exact text to check the signature.
+export function buildAlertMessage({
+  site,
+  cluster,
+  wallet,
+  action,
+  nonce,
+  issuedAt,
+}: {
+  site: string;
+  cluster: Cluster;
+  wallet: string;
+  action: AlertAction;
+  nonce: string;
+  issuedAt: number;
+}): string {
+  return [
+    "Namesake alerts",
+    `site: ${site}`,
+    `cluster: ${cluster}`,
+    `wallet: ${wallet}`,
+    `action: ${action}`,
+    `nonce: ${nonce}`,
+    `issued: ${issuedAt}`,
+  ].join("\n");
+}
+
+export interface AlertProof {
+  nonce: string;
+  issuedAt: number;
+  signature: string;
+}
+
+export interface AlertLink {
+  url: string;
+  expiresAt: number;
+}
+
+export interface Health {
+  cluster: Cluster;
+  // Null or absent: alerts are switched off.
+  alerts?: { botUsername: string } | null;
+}
+
+export interface SearchResult {
+  mint: string;
+  pool: string;
+  name: string;
+  symbol: string;
+  poolCreatedAt: string | null;
+  liquidityUsd: number | null;
+  volume24hUsd: number | null;
+  buys24h: number | null;
+  sells24h: number | null;
+  buyers24h: number | null;
+}
+
+export interface SearchResponse {
+  query: string;
+  network: "solana";
+  results: SearchResult[];
+}
+
 export interface Enrichment {
   liquidityUsd: number | null;
   buyers24h: number | null;
@@ -163,9 +228,54 @@ async function request<T>(
 const live = <T>(data: T): Result<T> => ({ data, sample: false });
 const sample = <T>(data: T): Result<T> => ({ data, sample: true });
 
-export async function getHealth(): Promise<{ cluster: Cluster }> {
+export async function getHealth(): Promise<Health> {
   if (!API_BASE_URL) return { cluster };
-  return request<{ cluster: Cluster }>("/api/health");
+  return request<Health>("/api/health");
+}
+
+const creatorPath = (wallet: string) =>
+  `/api/creators/${encodeURIComponent(wallet)}`;
+
+export async function requestAlertLink(
+  wallet: string,
+  proof: AlertProof
+): Promise<AlertLink> {
+  if (!API_BASE_URL) {
+    throw new ApiError(503, "alerts_disabled", "Alerts are off in sample mode");
+  }
+  return request<AlertLink>(`${creatorPath(wallet)}/alert-link`, "POST", proof);
+}
+
+export async function removeAlertLink(
+  wallet: string,
+  proof: AlertProof
+): Promise<{ unlinked: number }> {
+  if (!API_BASE_URL) return { unlinked: 0 };
+  return request<{ unlinked: number }>(
+    `${creatorPath(wallet)}/alert-link`,
+    "DELETE",
+    proof
+  );
+}
+
+export async function getAlertStatus(
+  wallet: string
+): Promise<{ linkedChats: number }> {
+  if (!API_BASE_URL) return { linkedChats: 0 };
+  return request<{ linkedChats: number }>(`${creatorPath(wallet)}/alerts`);
+}
+
+export async function searchName(q: string): Promise<Result<SearchResponse>> {
+  if (!API_BASE_URL) {
+    const query = q.trim();
+    if (query.length < 2) {
+      throw new ApiError(400, "invalid_query", "Search needs 2 characters");
+    }
+    return sample({ query, network: "solana", results: SAMPLE_SEARCH });
+  }
+  return live(
+    await request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`)
+  );
 }
 
 export async function registerCreator(
@@ -458,5 +568,33 @@ const SAMPLE_MATCHES: Match[] = [
     createdAt: 1796425200,
     enrichment: UNVERIFIED_ENRICHMENT,
     disown: null,
+  },
+];
+
+// Fictional coins, so sample search never points at anything real.
+const SAMPLE_SEARCH: SearchResult[] = [
+  {
+    mint: SAMPLE_MINTS.verified,
+    pool: "2NLeyFY37ELG3jYvQyWD5Byz8GbC4H8JeiYaW7hGT1gh",
+    name: "Sample Coin One",
+    symbol: "SAMP1",
+    poolCreatedAt: "2026-11-30T12:00:00Z",
+    liquidityUsd: 18432.5,
+    volume24hUsd: 5200,
+    buys24h: 41,
+    sells24h: 17,
+    buyers24h: 214,
+  },
+  {
+    mint: SAMPLE_MINTS.none,
+    pool: "2NLeyFY37ELG3jYvQyWD5Byz8GbC4H8JeiYaW7hGT1gh",
+    name: "Sample Coin Two",
+    symbol: "SAMP2",
+    poolCreatedAt: null,
+    liquidityUsd: null,
+    volume24hUsd: null,
+    buys24h: null,
+    sells24h: null,
+    buyers24h: null,
   },
 ];

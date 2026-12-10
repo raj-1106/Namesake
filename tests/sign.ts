@@ -1,6 +1,6 @@
 // Test-only wallet: an ed25519 keypair that signs profile messages.
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { buildProfileMessage } from '../src/profile-auth.ts';
+import { buildAlertMessage, buildProfileMessage } from '../src/profile-auth.ts';
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -29,6 +29,16 @@ export function createSigner() {
       const tickers = Array.isArray(profile.tickers) ? profile.tickers : []; // invalid bodies are signed too
       const message = buildProfileMessage({ ...profile, ...deployment, tickers, wallet, nonce, issuedAt });
       return { ...profile, nonce, issuedAt, signature: encodeBase58(sign(null, Buffer.from(message), privateKey)) };
+    },
+    /** The request body for an alert link or unlink, with a fresh nonce. */
+    alertBody(
+      action: 'link' | 'unlink',
+      issuedAt: number,
+      nonce = String(++nonces).padStart(16, 'a'),
+      deployment: { site: string; cluster: 'devnet' | 'mainnet-beta' } = { site: 'http://web.local', cluster: 'devnet' },
+    ) {
+      const message = buildAlertMessage({ ...deployment, wallet, action, nonce, issuedAt });
+      return { nonce, issuedAt, signature: encodeBase58(sign(null, Buffer.from(message), privateKey)) };
     },
   };
 }
