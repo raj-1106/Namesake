@@ -282,8 +282,8 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
         footer={SAFETY_LINE}
         title={`${creator.name} says this coin is not theirs`}
       >
-        We checked by hand that @{creator.xHandle} posted this wallet&apos;s
-        address. So this coin is not from them.
+        We checked that @{creator.xHandle} posted this wallet&apos;s address. So
+        this coin is not from them.
       </Panel>
     );
   }

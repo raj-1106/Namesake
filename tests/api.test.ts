@@ -12,6 +12,8 @@ import { openDb } from '../src/db.ts';
 import type { VerifyResult } from '../src/disown.ts';
 import { createEnricher } from '../src/enrich.ts';
 import type { Creator } from '../src/types.ts';
+import { XEmbedError } from '../src/x-embed.ts';
+import type { Tweet } from '../src/x-embed.ts';
 import { hashCode } from '../src/telegram.ts';
 import { createSigner } from './sign.ts';
 
@@ -690,4 +692,174 @@ test('unlink revokes outstanding link codes', async (t) => {
   assert.equal((await send('DELETE', alertPath(signerD.wallet), signerD.alertBody('unlink', 1000))).status, 200);
   assert.equal(db.consumeAlertCode('stale-code', 1000), null);
   assert.equal(db.consumeAlertCode('other-wallet', 1000), WALLET_2);
+});
+
+// verify-handle: its own database and server, with X replaced by a fake.
+async function verifying(t: TestContext, over: Partial<ServerOptions> = {}) {
+  const vdb = openDb(':memory:');
+  const hooks: Creator[] = [];
+  let asked: string[] = [];
+  let answer: Tweet | Error = { authorHandle: 'mira', tweetId: '123', text: '' };
+  const other = createServer({
+    ...options,
+    db: vdb,
+    onCreatorChange: (c) => hooks.push(c),
+    fetchTweet: async (url) => {
+      asked.push(url);
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+    ...over,
+  });
+  other.listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  t.after(() => {
+    other.closeAllConnections();
+    other.close();
+    vdb.close();
+  });
+  const origin = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+  const send = async (method: string, wallet: string, body?: unknown) => {
+    const res = await fetch(`${origin}/api/creators/${wallet}/verify-handle`, {
+      method,
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  const signer = createSigner();
+  const wallet = signer.wallet;
+  vdb.upsertCreator({ wallet, ...profile }, 1);
+  return {
+    vdb, wallet, signer, origin, hooks, asked, send,
+    tweets: (tweet: Tweet | Error) => void (answer = tweet),
+    verify: (tweetUrl = 'https://x.com/mira/status/123') => send('POST', wallet, { tweetUrl }),
+  };
+}
+const tweetOf = (wallet: string, over: Partial<Tweet> = {}): Tweet => ({
+  authorHandle: 'Mira', tweetId: '123', text: `my wallet ${wallet}`, ...over,
+});
+
+test('verify-handle marks the profile verified when the tweet comes from its handle and names the wallet', async (t) => {
+  const v = await verifying(t);
+  v.tweets(tweetOf(v.wallet));
+  const res = await v.verify('https://x.com/mira/status/123?s=20#top');
+  assert.deepEqual([res.status, res.body], [200, { handleVerified: true }]);
+  assert.deepEqual(v.asked, ['https://x.com/i/status/123']);
+  assert.equal(v.vdb.getCreator(v.wallet)?.handleVerified, true);
+  assert.deepEqual(v.hooks.map((c) => [c.wallet, c.handleVerified]), [[v.wallet, true]]);
+});
+
+test('verify-handle is idempotent and does not ask X again', async (t) => {
+  const v = await verifying(t);
+  v.vdb.verifyHandle(v.wallet, 'mira', profile.name);
+  const res = await v.verify('not even a url');
+  assert.deepEqual([res.status, res.body], [200, { handleVerified: true }]);
+  assert.deepEqual(v.asked, []);
+});
+
+test('verify-handle rejects bad wallets, unknown profiles and bad bodies', async (t) => {
+  const v = await verifying(t);
+  assertError(await v.send('POST', 'nope', { tweetUrl: 'x' }), 400, 'invalid_address');
+  assertError(await v.send('POST', WALLET_2, { tweetUrl: 'https://x.com/a/status/1' }), 404, 'not_found');
+  for (const body of ['null', '5', '[]', '{}', '{"tweetUrl":5}', 'nope', { tweetUrl: 'h'.repeat(301) }]) {
+    assertError(await v.send('POST', v.wallet, body), 400, 'invalid_body');
+  }
+  assert.deepEqual(v.asked, []);
+});
+
+test('verify-handle accepts only https x.com post links', async (t) => {
+  const v = await verifying(t);
+  for (const url of [
+    'https://evil.com/mira/status/123', 'https://x.com.evil.com/mira/status/123', 'http://x.com/mira/status/123',
+    'https://x.com/mira', 'https://x.com/mira/status/', 'https://x.com/mira/status/abc', 'https://x.com/mira/status/1' + '2'.repeat(25),
+    'https://x.com/a/b/status/1', 'javascript:alert(1)', 'mira', '',
+  ]) {
+    assertError(await v.verify(url), 400, 'invalid_tweet_url');
+  }
+  assert.deepEqual(v.asked, []);
+  v.tweets(tweetOf(v.wallet));
+  for (const url of [
+    'https://x.com/i/status/123', 'https://x.com/i/web/status/123', 'https://twitter.com/mira/status/123',
+    'https://mobile.twitter.com/mira/status/123', 'https://www.x.com/mira/status/123/', 'https://mobile.x.com/mira/status/123',
+  ]) {
+    v.vdb.upsertCreator({ wallet: v.wallet, ...profile, name: 'Mira Quell ' + url.length }, 2); // unverifies again
+    assert.equal((await v.verify(url)).status, 200, url);
+  }
+});
+
+test('verify-handle ignores the handle typed in the link and trusts the author X reports', async (t) => {
+  const v = await verifying(t);
+  v.tweets(tweetOf(v.wallet));
+  assert.equal((await v.verify('https://x.com/someoneelse/status/123')).status, 200);
+});
+
+test('verify-handle refuses a tweet by another author or without the wallet', async (t) => {
+  const v = await verifying(t);
+  v.tweets(tweetOf(v.wallet, { authorHandle: 'other' }));
+  assertError(await v.verify(), 422, 'author_mismatch');
+  v.tweets(tweetOf(v.wallet, { text: 'no wallet' }));
+  assertError(await v.verify(), 422, 'wallet_not_in_tweet');
+  v.tweets(tweetOf(v.wallet, { text: `${v.wallet}x` }));
+  assertError(await v.verify(), 422, 'wallet_not_in_tweet');
+  assert.equal(v.vdb.getCreator(v.wallet)?.handleVerified, false);
+});
+
+test('verify-handle maps X failures without echoing them', async (t) => {
+  const v = await verifying(t);
+  v.tweets(new XEmbedError('unavailable'));
+  const gone = await v.verify();
+  assertError(gone, 422, 'tweet_unavailable');
+  v.tweets(new XEmbedError('upstream'));
+  assertError(await v.verify(), 502, 'x_unavailable');
+  v.tweets(new Error('secret upstream detail'));
+  const down = await v.verify();
+  assertError(down, 502, 'x_unavailable');
+  assert.ok(!JSON.stringify(down.body).includes('secret'));
+});
+
+test('verify-handle answers 409 handle_taken when another wallet is verified for the handle', async (t) => {
+  const v = await verifying(t);
+  const other = createSigner().wallet;
+  v.vdb.upsertCreator({ wallet: other, ...profile, xHandle: 'MIRA' }, 1);
+  v.vdb.verifyHandle(other, 'mira', profile.name);
+  v.tweets(tweetOf(v.wallet));
+  assertError(await v.verify(), 409, 'handle_taken');
+  assert.equal(v.vdb.getCreator(v.wallet)?.handleVerified, false);
+  assert.deepEqual(v.hooks, []);
+});
+
+test('verify-handle answers 409 profile_changed when the profile changes during the lookup', async (t) => {
+  let v!: Awaited<ReturnType<typeof verifying>>;
+  v = await verifying(t, {
+    fetchTweet: async () => {
+      v.vdb.upsertCreator({ wallet: v.wallet, ...profile, name: 'Changed Name' }, 2);
+      return tweetOf(v.wallet);
+    },
+  });
+  assertError(await v.verify(), 409, 'profile_changed');
+});
+
+test('verify-handle is rate limited per address and only answers POST', async (t) => {
+  const v = await verifying(t, { profilePutsPerMin: 1 });
+  v.tweets(tweetOf(v.wallet, { text: 'no wallet' }));
+  assertError(await v.verify(), 422, 'wallet_not_in_tweet');
+  assertError(await v.verify(), 429, 'rate_limited');
+  const w = await verifying(t);
+  for (const method of ['GET', 'PUT', 'DELETE']) assertError(await w.send(method, w.wallet), 404, 'not_found');
+});
+
+test('a profile change still resets verification, and a verified profile is then locked', async (t) => {
+  const v = await verifying(t);
+  const edit = (body: any) =>
+    fetch(`${v.origin}/api/creators/${v.signer.wallet}`, {
+      method: 'PUT',
+      body: JSON.stringify(v.signer.profileBody(body, 1000)),
+    }).then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+  assert.equal((await edit(profile)).status, 200);
+  v.tweets(tweetOf(v.signer.wallet));
+  assert.equal((await v.send('POST', v.signer.wallet, { tweetUrl: 'https://x.com/i/status/123' })).status, 200);
+  assertError(await edit({ ...profile, tickers: ['NEW'] }), 409, 'creator_locked');
+  assert.equal(v.vdb.getCreator(v.signer.wallet)?.handleVerified, true);
+  // Verified before a change that bypasses the lock (the manual script path) resets it.
+  assert.equal(v.vdb.upsertCreator({ wallet: v.signer.wallet, ...profile, tickers: ['NEW'] }, 2).handleVerified, false);
 });

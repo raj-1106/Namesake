@@ -25,7 +25,6 @@ import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useAppClient } from "../../lib/client-provider";
 import { cluster, sampleMode } from "../../lib/cluster";
-import { VERIFY_HANDLE } from "../../lib/copy";
 import { isWalletRejection } from "../../lib/errors";
 import {
   ApiError,
@@ -453,17 +452,12 @@ export function DisownButton({
           <UnverifiedBadge />
           <p className="break-words">
             Fans see this as Unverified. To get verified, post this
-            wallet&apos;s address from @{creator.xHandle}, then send the post
-            link to{" "}
-            <a
-              href={`https://x.com/${VERIFY_HANDLE}`}
-              target="_blank"
-              rel="noreferrer"
-              className="underline"
-            >
-              @{VERIFY_HANDLE}
-            </a>{" "}
-            on X (DM or reply). We check it by hand, with no promised time.
+            wallet&apos;s address from @{creator.xHandle} and paste the link on
+            your{" "}
+            <Link href="/creator/matches" className="underline">
+              matches page
+            </Link>
+            . The check is automatic.
           </p>
           <Address value={creator.wallet} label="wallet address" />
         </div>

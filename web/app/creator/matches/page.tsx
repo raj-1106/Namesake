@@ -19,6 +19,7 @@ import { Nameplate } from "../../components/namesake/art";
 import { AlertLink } from "../../components/namesake/alert-link";
 import { DisownByAddress } from "../../components/namesake/disown-by-address";
 import { MatchCard } from "../../components/namesake/match-card";
+import { VerifyHandle } from "../../components/namesake/verify-handle";
 import { WalletButton } from "../../components/wallet-button";
 import { useAppClient } from "../../lib/client-provider";
 import { getCreator, getMatches, type Match } from "../../lib/namesake";
@@ -225,6 +226,13 @@ export default function MatchesPage() {
         </div>
         <WalletButton className="w-full sm:w-72" />
       </div>
+      <VerifyHandle
+        key={wallet}
+        wallet={wallet}
+        handle={creator.xHandle}
+        verified={creator.handleVerified}
+        onVerified={() => mutate()}
+      />
       <AlertLink key={wallet} wallet={wallet} />
       {byMint.size === 0 ? (
         <div

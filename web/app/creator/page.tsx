@@ -18,7 +18,6 @@ import { DevnetNotice } from "../components/namesake/devnet-notice";
 import { WalletButton } from "../components/wallet-button";
 import { useAppClient } from "../lib/client-provider";
 import { cluster, sampleMode } from "../lib/cluster";
-import { VERIFY_HANDLE } from "../lib/copy";
 import { parseHandle, parseTickers } from "../lib/creator-form";
 import { isWalletRejection } from "../lib/errors";
 import {
@@ -238,20 +237,11 @@ export default function CreatorPage() {
               <Info aria-hidden />
               <AlertTitle>How you get verified</AlertTitle>
               <AlertDescription className="break-words">
-                After you disown, post this wallet&apos;s address from @
-                {parseHandle(handle) ?? "yourhandle"}, then send the post link
-                to{" "}
-                <a
-                  href={`https://x.com/${VERIFY_HANDLE}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  @{VERIFY_HANDLE}
-                </a>{" "}
-                on X (DM or reply). We check it by hand, with no promised time.
-                Until then your disowns show as Unverified. The post is public
-                and ties the wallet to you, so use a wallet just for this.
+                After you save, open your matches page, post this wallet&apos;s
+                address from @{parseHandle(handle) ?? "yourhandle"}, and paste
+                the link there. The check is automatic. Until then your disowns
+                show as Unverified. The post is public and ties the wallet to
+                you, so use a wallet just for this.
               </AlertDescription>
             </Alert>
             <div className="space-y-4 border-t pt-6">

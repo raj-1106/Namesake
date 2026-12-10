@@ -201,3 +201,30 @@ test('creating a code purges expired ones', () => {
   assert.equal(raw.consumeAlertCode('old', 0), null); // gone, though the clock went back
   raw.close();
 });
+
+test('one verified wallet per handle, ignoring case', () => {
+  const db = openDb(':memory:');
+  db.upsertCreator(profile, 10);
+  db.upsertCreator({ ...profile, wallet: 'wallet-b', xHandle: 'MIRA' }, 10);
+  assert.equal(db.handleTaken('wallet-b', 'MIRA'), false);
+  assert.equal(db.verifyHandle('wallet-a', 'mira', profile.name), true);
+  assert.equal(db.handleTaken('wallet-b', 'MIRA'), true);
+  assert.equal(db.handleTaken('wallet-a', 'mira'), false);
+  assert.equal(db.verifyHandle('wallet-b', 'MIRA', profile.name), false); // the index refuses, nothing is thrown
+  assert.equal(db.getCreator('wallet-b')?.handleVerified, false);
+  db.close();
+});
+
+test('the verified-handle index can be added to a database that has one verified row', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'namesake-'));
+  const path = join(dir, 'old.db');
+  const old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE creators (wallet TEXT PRIMARY KEY, name TEXT NOT NULL, tickers TEXT NOT NULL,
+    x_handle TEXT NOT NULL, handle_verified INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+    INSERT INTO creators VALUES ('w1', 'N', '[]', 'Mira', 1, 1, 1), ('w2', 'N', '[]', 'mira', 0, 1, 1)`);
+  old.close();
+  const db = openDb(path);
+  assert.equal(db.getCreator('w1')?.handleVerified, true);
+  assert.equal(db.verifyHandle('w2', 'mira', 'N'), false);
+  db.close();
+});

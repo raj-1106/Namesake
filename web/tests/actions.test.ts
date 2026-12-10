@@ -82,7 +82,7 @@ test.each([
     SAMPLE_MINTS.verified,
     "Namesake: $MIRA Mira Quell",
     "Disowned by Mira Quell (sample)",
-    "Mira Quell (@mira_sample) says this coin is not theirs. Their wallet is linked to their X account, checked by hand. This does not mean the coin is safe. Sample data.",
+    "Mira Quell (@mira_sample) says this coin is not theirs. We checked that their wallet is linked to their X account. This does not mean the coin is safe. Sample data.",
   ],
   [
     SAMPLE_MINTS.unverified,

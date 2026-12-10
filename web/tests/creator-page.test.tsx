@@ -242,7 +242,7 @@ test.each([
         .getAttribute("href")
     ).toBe("https://faucet.solana.com");
   }
-  expect(
-    screen.getByRole("link", { name: "@LathigraRaj" }).getAttribute("href")
-  ).toBe("https://x.com/LathigraRaj");
+  screen.getByText(/open your matches page, post this wallet's address from @/);
+  screen.getByText(/The check is automatic\./);
+  expect(screen.queryByRole("link", { name: "@LathigraRaj" })).toBeNull();
 });

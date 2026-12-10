@@ -333,7 +333,7 @@ export async function recordDisown(signature: string): Promise<Result<Disown>> {
       memo: disownMemo(SAMPLE_MINTS.none),
       signature,
       blockTime: Math.floor(Date.now() / 1000),
-      // A new record stays unverified until the wallet is checked by hand.
+      // A new record stays unverified until the handle is verified.
       creator: {
         name: SAMPLE_CREATOR.name,
         xHandle: SAMPLE_CREATOR.xHandle,
@@ -598,3 +598,21 @@ const SAMPLE_SEARCH: SearchResult[] = [
     buyers24h: null,
   },
 ];
+
+export async function verifyHandle(
+  wallet: string,
+  tweetUrl: string
+): Promise<{ handleVerified: true }> {
+  if (!API_BASE_URL) {
+    throw new ApiError(
+      503,
+      "verification_unavailable",
+      "Verification is off in sample mode"
+    );
+  }
+  return request<{ handleVerified: true }>(
+    `${creatorPath(wallet)}/verify-handle`,
+    "POST",
+    { tweetUrl }
+  );
+}

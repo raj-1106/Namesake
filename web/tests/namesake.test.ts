@@ -225,3 +225,47 @@ test("alert errors keep their codes, and health passes the bot through", async (
   const live = await liveApi(() => Response.json(health));
   expect(await live.api.getHealth()).toEqual(health);
 });
+
+test("verifyHandle posts the link to the wallet's verify-handle path", async () => {
+  const { api, fetch } = await liveApi(() =>
+    Response.json({ handleVerified: true })
+  );
+  expect(await api.verifyHandle("w/1", "https://x.com/a/status/1")).toEqual({
+    handleVerified: true,
+  });
+  expect(fetch.mock.lastCall![0]).toBe(
+    "http://api.test/api/creators/w%2F1/verify-handle"
+  );
+  expect(fetch.mock.lastCall![1]).toMatchObject({
+    method: "POST",
+    body: JSON.stringify({ tweetUrl: "https://x.com/a/status/1" }),
+  });
+});
+
+test.each([
+  [400, "invalid_tweet_url"],
+  [404, "not_found"],
+  [409, "handle_taken"],
+  [422, "wallet_not_in_tweet"],
+  [429, "rate_limited"],
+  [502, "x_unavailable"],
+])("verifyHandle keeps the %i code %s", async (status, code) => {
+  const { api } = await liveApi(() =>
+    Response.json({ error: { code, message: "m" } }, { status })
+  );
+  await expect(api.verifyHandle("w", "u")).rejects.toMatchObject({
+    name: "ApiError",
+    status,
+    code,
+  });
+});
+
+test("verifyHandle never pretends in sample mode", async () => {
+  vi.resetModules();
+  vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "");
+  const api = await import("../app/lib/namesake");
+  await expect(api.verifyHandle("w", "u")).rejects.toMatchObject({
+    status: 503,
+    code: "verification_unavailable",
+  });
+});

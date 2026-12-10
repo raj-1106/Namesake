@@ -11,6 +11,8 @@ import type { StreamStatus } from './listener.ts';
 import { matches, normalize } from './match.ts';
 import { buildProfileMessage, verifyAlert, verifyProfileSignature } from './profile-auth.ts';
 import { botLink, hashCode, newCode } from './telegram.ts';
+import { containsWallet, fetchTweet as fetchTweetFromX, XEmbedError } from './x-embed.ts';
+import type { Tweet } from './x-embed.ts';
 import type { Cluster, Creator, Enrichment, Match, MintReport, TokenInfoData } from './types.ts';
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -62,6 +64,8 @@ export interface ServerOptions {
   searchCallsPerMin?: number;
   /** Telegram bot the alert links point to; without it the alert routes answer 503. */
   alerts?: { botUsername: string };
+  /** Reads a tweet through X's oEmbed; tests replace it. */
+  fetchTweet?: (canonicalUrl: string) => Promise<Tweet>;
 }
 
 class HttpError extends Error {
@@ -160,13 +164,26 @@ function address(value: string): string {
   return value;
 }
 
+const TWEET_HOSTS = new Set(['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com', 'mobile.x.com']);
+
+/** The post id of an x.com link; the handle in the link is not trusted and not returned. */
+function tweetId(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || !TWEET_HOSTS.has(url.hostname)) return null;
+    return /^\/(?:i\/web|[A-Za-z0-9_]{1,15})\/status\/(\d{1,25})\/?$/.exec(url.pathname)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const sha256 = (value: string) => createHash('sha256').update(value).digest();
 
 /** An Origin header has no trailing slash, so the configured one must not either. */
 export const trimOrigin = (origin: string): string => origin.replace(/\/+$/, '');
 
 export function createServer(opts: ServerOptions): Server {
-  const { db, enricher, verifyDisown, cluster, webOrigin, onCreatorChange, now, rpcCallsPerMin, profilePutsPerMin = 10, trustProxyHops = 0, streamStatus, publicLookupsPerIpPerMin = 2, proxyKey, searchPools, searchesPerIpPerMin = 5, searchCallsPerMin = 10, alerts } = opts;
+  const { db, enricher, verifyDisown, cluster, webOrigin, onCreatorChange, now, rpcCallsPerMin, profilePutsPerMin = 10, trustProxyHops = 0, streamStatus, publicLookupsPerIpPerMin = 2, proxyKey, searchPools, searchesPerIpPerMin = 5, searchCallsPerMin = 10, alerts, fetchTweet = fetchTweetFromX } = opts;
   const takeRpcCall = createBucket(rpcCallsPerMin, now);
   const notFoundUntil = new Map<string, number>(); // signature -> expiry
 
@@ -347,6 +364,45 @@ export function createServer(opts: ServerOptions): Server {
     return [201, { url: botLink(alerts.botUsername, code), expiresAt: now() + ALERT_CODE_TTL }];
   }
 
+  // The tweet is the proof, so no signature: it must come from the profile's handle and name the wallet.
+  async function verifyHandle(req: IncomingMessage, wallet: string): Promise<[number, unknown]> {
+    if (!takePut(clientIp(req))) throw new HttpError(429, 'rate_limited', 'Too many requests, try again in a minute');
+    address(wallet);
+    const body = await readJson(req);
+    const tweetUrl = body?.tweetUrl;
+    if (typeof body !== 'object' || Array.isArray(body) || typeof tweetUrl !== 'string' || tweetUrl.length > 300) {
+      throw invalidBody('tweetUrl must be a string of up to 300 characters');
+    }
+    const creator = requireCreator(wallet);
+    if (creator.handleVerified) return [200, { handleVerified: true }];
+
+    const id = tweetId(tweetUrl);
+    if (!id) throw new HttpError(400, 'invalid_tweet_url', 'tweetUrl must be a link to a post on x.com');
+    let tweet: Tweet;
+    try {
+      tweet = await fetchTweet(`https://x.com/i/status/${id}`);
+    } catch (e) {
+      if (e instanceof XEmbedError && e.kind === 'unavailable') {
+        throw new HttpError(422, 'tweet_unavailable', 'The post was deleted, is protected or was not found');
+      }
+      throw new HttpError(502, 'x_unavailable', 'X is unavailable, try again');
+    }
+    if (tweet.authorHandle.toLowerCase() !== creator.xHandle.toLowerCase()) {
+      throw new HttpError(422, 'author_mismatch', 'The post was not written by the X handle of this profile');
+    }
+    if (!containsWallet(tweet.text, wallet)) {
+      throw new HttpError(422, 'wallet_not_in_tweet', 'The post does not contain this wallet address');
+    }
+    if (db.handleTaken(wallet, creator.xHandle)) {
+      throw new HttpError(409, 'handle_taken', 'Another wallet is already verified for this handle; contact the team');
+    }
+    if (!db.verifyHandle(wallet, creator.xHandle, creator.name)) {
+      throw new HttpError(409, 'profile_changed', 'The profile changed meanwhile, try again');
+    }
+    onCreatorChange(db.getCreator(wallet)!);
+    return [200, { handleVerified: true }];
+  }
+
   async function recordDisown(signature: unknown): Promise<[number, unknown]> {
     if (typeof signature !== 'string' || !isSignature(signature)) {
       throw new HttpError(400, 'invalid_signature', 'Not a valid transaction signature');
@@ -376,9 +432,13 @@ export function createServer(opts: ServerOptions): Server {
     if (method === 'GET' && path === '/api/health') return [200, health()];
     if (method === 'POST' && path === '/api/disowns') return recordDisown((await readJson(req))?.signature);
 
-    const creatorPath = /^\/api\/creators\/([^/]+)(\/matches|\/alerts|\/alert-link)?$/.exec(path);
+    const creatorPath = /^\/api\/creators\/([^/]+)(\/matches|\/alerts|\/alert-link|\/verify-handle)?$/.exec(path);
     if (creatorPath) {
       const [, wallet, suffix] = creatorPath;
+      if (suffix === '/verify-handle') {
+        if (method !== 'POST') throw notFound();
+        return verifyHandle(req, wallet);
+      }
       if (method === 'GET' && suffix === '/alert-link') throw notFound();
       if (method === 'GET' && suffix === '/alerts') {
         if (!alerts) throw new HttpError(503, 'alerts_disabled', 'Alerts are not enabled');

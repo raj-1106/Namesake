@@ -47,7 +47,7 @@ function summary(report: MintReport, sample: boolean) {
   if (kind === "verified_disown" && creator) {
     return {
       label: `Disowned by ${creator.name}`,
-      description: `${creator.name} (@${creator.xHandle}) says this coin is not theirs. Their wallet is linked to their X account, checked by hand. This does not mean the coin is safe.`,
+      description: `${creator.name} (@${creator.xHandle}) says this coin is not theirs. We checked that their wallet is linked to their X account. This does not mean the coin is safe.`,
     };
   }
   if (kind === "unverified_disown") {

@@ -48,7 +48,7 @@ This describes the code in this repository. Parts of it are not on the live site
 
 **Solana carries the denial.** The creator signs a Memo transaction reading `namesake:disown:<mint>`. The server reads it back from the chain and checks the signer before showing it. Before the web app or the Blink offers a signature, it asks the server whether fans would see that disown, and blocks signing if not.
 
-**Trust is stated, not assumed.** A signature proves a wallet, not a person. Every disown shows as **Unverified** until the team has checked by hand that the creator's X account posted that wallet address. On a coin's page, only a verified disown is the headline. With unverified ones only, it says **Someone says this coin isn't theirs. We haven't confirmed who.** and keeps them in a closed "unverified claim" note.
+**Trust is stated, not assumed.** A signature proves a wallet, not a person. Every disown shows as **Unverified** until the creator proves the wallet is theirs: they post the wallet address from their X account and paste the link to that post on their matches page. The server reads the post through X's public oEmbed endpoint and requires that the post's author is the profile's X handle and that its text contains the wallet address as a whole token. One wallet can be verified per handle. On a coin's page, only a verified disown is the headline. With unverified ones only, it says **Someone says this coin isn't theirs. We haven't confirmed who.** and keeps them in a closed "unverified claim" note.
 
 ## Screenshots
 
@@ -198,7 +198,9 @@ cd web && npx tsc --noEmit && npm run lint && npm test && npm run build
 
 ### Verify a creator
 
-After seeing the wallet address posted from their X account, run on the backend:
+Creators verify themselves on their matches page (`POST /api/creators/:wallet/verify-handle` with the link to the post). The server fetches the post through X's oEmbed endpoint, trusts only the author the response reports, and requires the wallet address in the post text.
+
+A team member can still verify by hand. After seeing the wallet address posted from their X account, run on the backend:
 
 ```sh
 npm run verify-handle -- <wallet> <handle> <name...>

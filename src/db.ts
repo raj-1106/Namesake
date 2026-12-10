@@ -64,6 +64,8 @@ export function openDb(path: string) {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
+    -- Backstop: one verified wallet per handle.
+    CREATE UNIQUE INDEX IF NOT EXISTS creators_verified_handle ON creators (lower(x_handle)) WHERE handle_verified = 1;
     CREATE TABLE IF NOT EXISTS disowns (
       mint TEXT NOT NULL,
       wallet TEXT NOT NULL,
@@ -106,6 +108,9 @@ export function openDb(path: string) {
        name = excluded.name, tickers = excluded.tickers, x_handle = excluded.x_handle, updated_at = excluded.updated_at`,
   );
   const creatorByWallet = db.prepare('SELECT * FROM creators WHERE wallet = ?');
+  const verifiedElsewhere = db.prepare(
+    'SELECT 1 FROM creators WHERE handle_verified = 1 AND lower(x_handle) = lower(?) AND wallet != ?',
+  );
   const allCreators = db.prepare('SELECT * FROM creators ORDER BY created_at');
   const verify = db.prepare('UPDATE creators SET handle_verified = 1 WHERE wallet = ? AND x_handle = ? COLLATE NOCASE AND name = ?');
 
@@ -165,9 +170,17 @@ export function openDb(path: string) {
       return addNonce.run(wallet, nonce, expiresAt).changes === 1;
     },
     listCreators: (): Creator[] => allCreators.all().map(toCreator),
-    /** False if no creator has this wallet with this handle (case and a leading @ are ignored) and exactly this name. */
-    verifyHandle: (wallet: string, expectedHandle: string, expectedName: string): boolean =>
-      verify.run(wallet, expectedHandle.replace(/^@+/, ''), expectedName.trim()).changes === 1,
+    /** Whether a wallet other than this one is already verified for the handle (case is ignored). */
+    handleTaken: (wallet: string, handle: string): boolean => verifiedElsewhere.get(handle, wallet) !== undefined,
+    /** False if no creator has this wallet with this handle (case and a leading @ are ignored) and exactly this name, or another wallet is verified for the handle. */
+    verifyHandle(wallet: string, expectedHandle: string, expectedName: string): boolean {
+      try {
+        return verify.run(wallet, expectedHandle.replace(/^@+/, ''), expectedName.trim()).changes === 1;
+      } catch (e: any) {
+        if (/UNIQUE constraint/.test(e?.message)) return false;
+        throw e;
+      }
+    },
     getDisownBySignature(signature: string, cluster: Cluster): Disown | null {
       const row = disownBySignature.get(signature, cluster);
       return row ? toDisown(row) : null;
