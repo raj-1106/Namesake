@@ -66,3 +66,15 @@ test.each([
     screen.getAllByText("Namesake does not tell you whether a coin is safe.")
   ).toHaveLength(1);
 });
+
+test("a verified disown is headed by the X handle, and the name is marked as not checked", async () => {
+  await renderMint("mainnet-beta", "verified");
+  screen.getByRole("heading", {
+    name: "@mira_sample says this coin is not theirs",
+  });
+  screen.getByText(
+    /The name they gave is “Mira Quell”\. We have not checked the name\./
+  );
+  expect(document.body.textContent).not.toContain("by our team");
+  screen.getByText("Name given");
+});

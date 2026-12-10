@@ -280,10 +280,10 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
         className="border-2 border-red-700 bg-red-50 text-red-950 dark:border-red-400 dark:bg-red-950 dark:text-red-50"
         icon={Ban}
         footer={SAFETY_LINE}
-        title={`${creator.name} says this coin is not theirs`}
+        title={`@${creator.xHandle} says this coin is not theirs`}
       >
-        We checked that @{creator.xHandle} posted this wallet&apos;s address. So
-        this coin is not from them.
+        We checked that @{creator.xHandle} posted this wallet&apos;s address.
+        The name they gave is “{creator.name}”. We have not checked the name.
       </Panel>
     );
   }
@@ -366,7 +366,7 @@ function DisownEntry({ disown }: { disown: Disown }) {
             </>
           )}
           <dl className="space-y-2">
-            <Row label="Name">{creator?.name ?? "Not given"}</Row>
+            <Row label="Name given">{creator?.name ?? "Not given"}</Row>
             {creator && <Row label="X handle">@{creator.xHandle}</Row>}
           </dl>
         </li>
@@ -383,7 +383,7 @@ function DisownEntry({ disown }: { disown: Disown }) {
           <dl>
             <Row label="Identity">
               {verified ? (
-                "Wallet confirmed on X by our team"
+                "This wallet was posted from this X account"
               ) : (
                 <UnverifiedBadge />
               )}

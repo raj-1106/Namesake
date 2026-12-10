@@ -46,8 +46,8 @@ function summary(report: MintReport, sample: boolean) {
   const creator = headlineDisown(report.disowns)?.creator;
   if (kind === "verified_disown" && creator) {
     return {
-      label: `Disowned by ${creator.name}`,
-      description: `${creator.name} (@${creator.xHandle}) says this coin is not theirs. We checked that their wallet is linked to their X account. This does not mean the coin is safe.`,
+      label: `Disowned by @${creator.xHandle}`,
+      description: `@${creator.xHandle} says this coin is not theirs. We checked that this wallet was posted from that X account. We have not checked the name they gave (${creator.name}). This does not mean the coin is safe.`,
     };
   }
   if (kind === "unverified_disown") {
