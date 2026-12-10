@@ -19,6 +19,11 @@ test("the check page shows both kinds of result, labelled as made up", async () 
   screen.getByText(/A name can be copied by anyone/);
   screen.getByRole("heading", { name: "Search by name" });
   expect(
+    screen
+      .getByRole("link", { name: "Open the real example →" })
+      .getAttribute("href")
+  ).toBe("/mint/76htLDkYf8psiHh8M115AyR43V8BpCrc6MiWxrvMpump");
+  expect(
     screen.getByRole("link", { name: "Watch my name →" }).getAttribute("href")
   ).toBe("/creator");
   expect(

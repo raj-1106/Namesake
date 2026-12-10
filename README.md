@@ -62,7 +62,7 @@ Taken from the live site on 9 December 2026. The coin page is a **real mainnet c
 
 ## What is live today
 
-Checked on 9 December 2026. The table describes the deployed version.
+Checked on 10 December 2026. The table describes the deployed version.
 
 | Piece | Evidence |
 |---|---|
@@ -73,9 +73,13 @@ Checked on 9 December 2026. The table describes the deployed version.
 | Wallet and profile | A real wallet connected, signed the registration message, and the server stored the profile |
 | Disown | A [mainnet transaction](https://solscan.io/tx/SQc4i9UigXZo1oC5KTZMbhFATwF7ZWwSsYMX4xT1mnzYJmZnrJ5yyND6XjRzsnsgaSYZqH4mZ4EDK9U2wmCcWrr) signed by a real wallet disowns a demo coin the developer launched on pump.fun under their own name. The server verified it, and [the coin's page](https://whosknocking.vercel.app/mint/76htLDkYf8psiHh8M115AyR43V8BpCrc6MiWxrvMpump) shows it as a disown by Raj Lathigra, marked verified after the developer's [X post of the wallet address](https://x.com/LathigraRaj/status/2130628860802965708) was checked by hand. An earlier test disown ran on devnet |
 | Blink | The deployed action route returns a coin's disown status from the live backend. Its `actions.json` and GET response showed as Valid in an Actions inspector on 8 December, before the disown button was added |
+| Name search | `GET /api/search?q=<name>` on the backend returns Solana coins already using a name, read from CoinGecko's Search Pools. On 10 December the `/check` page's "Search by name" box returned real coins for "bonk", with liquidity, buyers and pool age. Results are listed as coins that use the name, never as fakes |
+| Telegram alerts | On `/creator/matches`, a creator signs a free message, opens a one-time link and presses Start in Telegram. On 10 December the bot answered "Linked." and, after `/stop`, "Alerts off." with the live backend |
 
 **Not done yet:**
 
+- A Telegram alert has not yet been seen arriving for a real new-coin match. Linking and unlinking are verified; the delivery path is covered by tests with a fake Telegram only.
+- Name search shows only coins that CoinGecko lists with a pool. A coin with no pool is invisible, and a name search is not a safety check.
 - Only one creator is verified: the developer, for a demo coin they launched themselves. No outside creator has used Namesake yet, and it has not handled a fake launched by someone else.
 - The Blink, including its disown button, has not been tried in a Blink client. We have not confirmed that dial.to is currently available, or what X needs to unfurl it (possibly registration with Dialect).
 
@@ -84,9 +88,9 @@ Checked on 9 December 2026. The table describes the deployed version.
 | Page | Purpose |
 |---|---|
 | `/` | **Watch my name** (to `/creator`) as the main action, a made-up example, and a secondary box to check a coin address |
-| `/check` | Check a coin |
+| `/check` | Check a coin by address, **Search by name** for coins already using a name, and a link to one real disowned coin |
 | `/creator` | Connect a wallet, enter your name, tickers and X handle, then **Save and see my matches** (signed with the wallet) |
-| `/creator/matches` | Matching coins, coin facts and the **Disown this coin** button. Below the list, **Disown an older coin by address** for coins that are not listed, such as ones launched before you registered |
+| `/creator/matches` | Matching coins, coin facts and the **Disown this coin** button. Below the list, **Disown an older coin by address** for coins that are not listed, such as ones launched before you registered. Optional **Telegram alerts** box, shown only when the server has a bot configured |
 | `/mint/[mint]` | Public page: the verdict, who disowned the coin with transaction links, and coin facts. Unverified claims sit in a closed note |
 
 ## How Coingecko API is used
@@ -97,6 +101,7 @@ Checked on 9 December 2026. The table describes the deployed version.
 | `/onchain/networks/solana/tokens/{mint}/info` | Name, symbol, developer wallet, developer holding, X handle, launchpad |
 | `/onchain/networks/solana/tokens/{mint}/pools` | Liquidity (summed over returned pools); buyers, buys and sells in 24h (first pool) |
 | `/onchain/networks/solana/wallets/{developer}/trades?token={mint}` | The developer wallet's sales of that coin over the default window (documented as 7 days) |
+| `/onchain/search/pools?query=...&network=solana&include=base_token` | Name search: coins already using a name. Merged to one result per coin, filtered to name or ticker matches, cached for 60 seconds, limited per visitor and overall |
 
 - Events are matched locally; REST is called only for matches, and for coins a visitor checks or a creator is about to disown.
 - Results are cached in SQLite: 15 minutes for success, 10 for not found, 2 for errors and for coins with no liquidity figure yet.
@@ -138,7 +143,7 @@ Known limits:
 - Tokens launched while the service or its stream is down are missed.
 - Coin lookups that are not cached are limited per visitor address (2 a minute by default). Over the limit, the lookup fails until later. Blink clients that fetch through their own servers may share one limit between their users. Cached coins do not count against it; a matched coin is normally cached for a while after it is found.
 - The web app passes the backend the visitor address it reads from `X-Forwarded-For`. That can be trusted only on Vercel, which [overwrites the header](https://vercel.com/docs/headers/request-headers); on another host a visitor might choose the value and avoid the limit.
-- No alerts are sent; creators check the matches page.
+- Telegram alerts need a bot token on the server. Without it the box is hidden and creators check the matches page. An alert message gives the coin's name and a link and never says whether the coin is fake or safe.
 - Creator profiles are not separated by network. Do not reuse a devnet database for mainnet.
 - "Not disowned" never means safe, and a disown says nothing about any other coin.
 
@@ -168,7 +173,7 @@ cp .env.example .env     # set COINGECKO_API_KEY
 npm start -- [term...]
 ```
 
-The API listens on port 8787 and stores data in `namesake.db`. Other settings are described in [.env.example](.env.example). Never commit the key.
+The API listens on port 8787 and stores data in `namesake.db`. Telegram alerts are optional: set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` (see `.env.example`); keep the token out of git. Other settings are described in [.env.example](.env.example). Never commit the key.
 
 ### Web
 

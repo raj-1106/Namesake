@@ -6,6 +6,9 @@ import { NameSearch } from "../components/namesake/name-search";
 import { sampleMode } from "../lib/cluster";
 import { SAMPLE_MINTS } from "../lib/namesake";
 
+// A real mainnet demo coin disowned by its own developer.
+const REAL_EXAMPLE_MINT = "76htLDkYf8psiHh8M115AyR43V8BpCrc6MiWxrvMpump";
+
 const SAMPLE_LINKS = [
   ["Sample: disowned, verified (made up)", SAMPLE_MINTS.verified],
   ["Sample: disowned, Unverified", SAMPLE_MINTS.unverified],
@@ -38,6 +41,19 @@ export default function CheckPage() {
       </Card>
       <NameSearch />
       <ExampleResults />
+      <div className="space-y-2 rounded-xl border border-border bg-card p-5">
+        <h2 className="poster text-2xl">See a real one</h2>
+        <p className="text-muted-foreground">
+          A demo coin the developer launched under their own name on Solana
+          mainnet, then disowned.
+        </p>
+        <Link
+          href={`/mint/${REAL_EXAMPLE_MINT}`}
+          className="inline-flex h-11 items-center font-medium underline underline-offset-4"
+        >
+          Open the real example →
+        </Link>
+      </div>
       <div className="space-y-1 rounded-xl border border-border bg-muted p-5 text-base">
         <h2 className="poster text-2xl">Where do I find the address?</h2>
         <p className="text-muted-foreground">
