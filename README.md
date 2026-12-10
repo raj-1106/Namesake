@@ -75,12 +75,13 @@ Checked on 10 December 2026. The table describes the deployed version.
 | Blink | The deployed action route returns a coin's disown status from the live backend. Its `actions.json` and GET response showed as Valid in an Actions inspector on 8 December, before the disown button was added |
 | Name search | `GET /api/search?q=<name>` on the backend returns Solana coins already using a name, read from CoinGecko's Search Pools. On 10 December the `/check` page's "Search by name" box returned real coins for "bonk", with liquidity, buyers and pool age. Results are listed as coins that use the name, never as fakes |
 | Telegram alerts | On `/creator/matches`, a creator signs a free message, opens a one-time link and presses Start in Telegram. On 10 December the bot answered "Linked." and, after `/stop`, "Alerts off." with the live backend |
+| Handle verification | On 10 December a second profile, `@rlathigra11`, was verified through the live site with no manual step: the developer posted that wallet's address from the account, pasted the link on the matches page, and the server read the post through X's oEmbed endpoint and marked the profile verified. Both verified accounts belong to the developer |
 
 **Not done yet:**
 
 - A Telegram alert has not yet been seen arriving for a real new-coin match. Linking and unlinking are verified; the delivery path is covered by tests with a fake Telegram only.
 - Name search shows only coins that CoinGecko lists with a pool. A coin with no pool is invisible, and a name search is not a safety check.
-- Only one creator is verified: the developer, for a demo coin they launched themselves. No outside creator has used Namesake yet, and it has not handled a fake launched by someone else.
+- Two profiles are verified, and both belong to the developer (one for a demo coin they launched themselves). No outside creator has used Namesake yet, and it has not handled a fake launched by someone else.
 - The Blink, including its disown button, has not been tried in a Blink client. We have not confirmed that dial.to is currently available, or what X needs to unfurl it (possibly registration with Dialect).
 
 ## Web app pages
