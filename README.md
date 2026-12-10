@@ -15,7 +15,7 @@ say publicly, onchain, that it isn't yours.
 [![Node](https://img.shields.io/badge/Node-24%2B-1c1917.svg)](https://nodejs.org)
 [![Next.js](https://img.shields.io/badge/Next.js-16-1c1917.svg)](https://nextjs.org)
 
-[Live app](https://whosknocking.vercel.app) · [Try it](#try-it-in-60-seconds) · [How it works](#how-it-works) · [Setup](#setup)
+[Live app](https://whosknocking.vercel.app) · [Demo video](https://youtu.be/E0mQBqD0pOg) · [Try it](#try-it-in-60-seconds) · [How it works](#how-it-works) · [Setup](#setup)
 
 </div>
 
@@ -71,7 +71,7 @@ Checked on 10 December 2026. The table describes the deployed version.
 | CoinGecko token stream | The deployed service is subscribed to Solana; `/api/health` showed the stream as live |
 | CoinGecko REST data | Token info, pools and wallet trades were read from live responses by this code's parsers |
 | Wallet and profile | A real wallet connected, signed the registration message, and the server stored the profile |
-| Disown | A [mainnet transaction](https://solscan.io/tx/SQc4i9UigXZo1oC5KTZMbhFATwF7ZWwSsYMX4xT1mnzYJmZnrJ5yyND6XjRzsnsgaSYZqH4mZ4EDK9U2wmCcWrr) signed by a real wallet disowns a demo coin the developer launched on pump.fun under their own name. The server verified it, and [the coin's page](https://whosknocking.vercel.app/mint/76htLDkYf8psiHh8M115AyR43V8BpCrc6MiWxrvMpump) shows it as a disown by Raj Lathigra, marked verified after the developer's [X post of the wallet address](https://x.com/LathigraRaj/status/2130628860802965708) was checked by hand. An earlier test disown ran on devnet |
+| Disown | A [mainnet transaction](https://solscan.io/tx/SQc4i9UigXZo1oC5KTZMbhFATwF7ZWwSsYMX4xT1mnzYJmZnrJ5yyND6XjRzsnsgaSYZqH4mZ4EDK9U2wmCcWrr) signed by a real wallet disowns a demo coin the developer launched on pump.fun under their own name. The server verified it, and [the coin's page](https://whosknocking.vercel.app/mint/76htLDkYf8psiHh8M115AyR43V8BpCrc6MiWxrvMpump) is headed "@LathigraRaj says this coin is not theirs", marked verified after the developer's [X post of the wallet address](https://x.com/LathigraRaj/status/2130628860802965708) was checked by hand. An earlier test disown ran on devnet |
 | Blink | The deployed action route returns a coin's disown status from the live backend. Its `actions.json` and GET response showed as Valid in an Actions inspector on 8 December, before the disown button was added |
 | Name search | `GET /api/search?q=<name>` on the backend returns Solana coins already using a name, read from CoinGecko's Search Pools. On 10 December the `/check` page's "Search by name" box returned real coins for "bonk", with liquidity, buyers and pool age. Results are listed as coins that use the name, never as fakes |
 | Telegram alerts | On `/creator/matches`, a creator signs a free message, opens a one-time link and presses Start in Telegram. On 10 December the bot answered "Linked." and, after `/stop`, "Alerts off." with the live backend. The same day a throwaway test profile watching the ticker `pepe` was linked, and the bot sent a message for a real new coin that matched it, in the same minute the server logged the match |
