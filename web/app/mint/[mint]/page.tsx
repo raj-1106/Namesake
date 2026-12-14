@@ -416,7 +416,7 @@ function CheckYourself({ disown }: { disown: Disown }) {
   const command = `curl -s ${RPC_URL[disown.cluster]} -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["${signature}",{"encoding":"jsonParsed","maxSupportedTransactionVersion":1}]}'`;
   return (
     <details className="group mt-1">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 font-medium [&::-webkit-details-marker]:hidden">
         Check this yourself
         <ChevronDown
           aria-hidden
