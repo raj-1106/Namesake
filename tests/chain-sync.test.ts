@@ -11,7 +11,7 @@ const OTHER = '3eieWDNvDE4qcMyZXQfQXfHnC5q68WzwTGtV2vLeSkVa';
 const sig = (n: number) => String(n).padStart(64, '0');
 const memo = `[${MINT.length + 16}] namesake:disown:${MINT}`;
 const hit = (n: number) => ({ signature: sig(n), err: null, memo });
-const plain = (n: number) => ({ signature: sig(n), err: null, memo: null });
+const plain = (n: number) => ({ signature: sig(n), err: null, memo: null as string | null });
 const ok: VerifyResult = { ok: true, mint: MINT, wallet: WALLET, memo: `namesake:disown:${MINT}`, blockTime: 500 };
 const rejected: VerifyResult = { ok: false, status: 422, code: 'not_a_disown' };
 const unavailable: VerifyResult = { ok: false, status: 503, code: 'rpc_unavailable' };

@@ -120,7 +120,8 @@ const chainSync =
     : createChainSync({
         db,
         cluster,
-        rpcUrl,
+        // Some RPC providers return an empty list for the signature listing, so it can use its own endpoint.
+        rpcUrl: process.env.CHAIN_SYNC_RPC_URL || rpcUrl,
         verify: (signature) => verifyDisown(signature, { rpcUrl }),
         record: (signature, result) => storeDisown(db, cluster, signature, result, now()),
         now,
