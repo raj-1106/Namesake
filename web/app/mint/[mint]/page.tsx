@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Address } from "../../components/namesake/address";
+import { CopyCommand } from "../../components/namesake/copy-command";
 import { DevnetNotice } from "../../components/namesake/devnet-notice";
 import { EnrichmentFacts } from "../../components/namesake/enrichment-facts";
 import { Glossary } from "../../components/namesake/glossary";
@@ -353,6 +354,7 @@ function DisownEntry({ disown }: { disown: Disown }) {
               </DevnetNotice>
             )}
             <Glossary term="transaction" />
+            {!sampleMode && <CheckYourself disown={disown} />}
           </div>
         </li>
         <li className={NODE}>
@@ -401,6 +403,45 @@ function DisownEntry({ disown }: { disown: Disown }) {
         </li>
       </ol>
     </div>
+  );
+}
+
+const RPC_URL = {
+  "mainnet-beta": "https://api.mainnet-beta.solana.com",
+  devnet: "https://api.devnet.solana.com",
+};
+
+function CheckYourself({ disown }: { disown: Disown }) {
+  const { mint, wallet, signature } = disown;
+  const command = `curl -s ${RPC_URL[disown.cluster]} -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["${signature}",{"encoding":"jsonParsed","maxSupportedTransactionVersion":1}]}'`;
+  return (
+    <details className="group mt-1">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+        Check this yourself
+        <ChevronDown
+          aria-hidden
+          className="size-4 shrink-0 group-open:rotate-180"
+        />
+      </summary>
+      <div className="space-y-2 pb-2">
+        <p>
+          Namesake can be wrong, so here is how to check. A real disown is a
+          transaction that succeeded, has the memo{" "}
+          <code className="break-all font-mono">namesake:disown:{mint}</code>,
+          and was signed by{" "}
+          <code className="break-all font-mono">{wallet}</code>.
+        </p>
+        <pre className="overflow-x-auto rounded-lg border border-border bg-muted p-3 font-mono text-xs">
+          {command}
+        </pre>
+        <CopyCommand command={command} />
+        <p>
+          In the result, check <code className="font-mono">meta.err</code> is
+          null, the memo text in the instructions, and that the first signer is
+          the wallet above.
+        </p>
+      </div>
+    </details>
   );
 }
 
