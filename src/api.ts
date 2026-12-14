@@ -38,6 +38,12 @@ const VERIFY_MESSAGES = {
   rpc_unavailable: 'Solana RPC is unavailable, try again',
 };
 
+/** Stores a verified disown; shared by the endpoint and the chain sync. */
+export function storeDisown(db: Db, cluster: Cluster, signature: string, result: Extract<VerifyResult, { ok: true }>, nowSec: number) {
+  const { mint, wallet, memo, blockTime } = result;
+  return db.insertDisown({ mint, wallet, memo, signature, cluster, blockTime: blockTime ?? nowSec });
+}
+
 export interface ServerOptions {
   db: Db;
   enricher: Enricher;
@@ -52,6 +58,8 @@ export interface ServerOptions {
   /** Reverse proxies in front of the server whose X-Forwarded-For entries are trusted. */
   trustProxyHops?: number;
   streamStatus?: () => StreamStatus;
+  /** ISO time of the last finished chain sync pass, null before the first. */
+  chainSyncLastRunAt?: () => string | null;
   /** Lookups of uncached mints allowed per client address. */
   publicLookupsPerIpPerMin?: number;
   /** Shared with the web server, which may then name the client address its lookups are for. */
@@ -183,7 +191,7 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest();
 export const trimOrigin = (origin: string): string => origin.replace(/\/+$/, '');
 
 export function createServer(opts: ServerOptions): Server {
-  const { db, enricher, verifyDisown, cluster, webOrigin, onCreatorChange, now, rpcCallsPerMin, profilePutsPerMin = 10, trustProxyHops = 0, streamStatus, publicLookupsPerIpPerMin = 2, proxyKey, searchPools, searchesPerIpPerMin = 5, searchCallsPerMin = 10, alerts, fetchTweet = fetchTweetFromX } = opts;
+  const { db, enricher, verifyDisown, cluster, webOrigin, onCreatorChange, now, rpcCallsPerMin, profilePutsPerMin = 10, trustProxyHops = 0, streamStatus, chainSyncLastRunAt, publicLookupsPerIpPerMin = 2, proxyKey, searchPools, searchesPerIpPerMin = 5, searchCallsPerMin = 10, alerts, fetchTweet = fetchTweetFromX } = opts;
   const takeRpcCall = createBucket(rpcCallsPerMin, now);
   const notFoundUntil = new Map<string, number>(); // signature -> expiry
 
@@ -340,6 +348,7 @@ export function createServer(opts: ServerOptions): Server {
       cluster,
       stream: { live, lastMessageAt: lastMessageAt === null ? null : new Date(lastMessageAt).toISOString() },
       alerts: alerts ? { botUsername: alerts.botUsername } : null,
+      chainSync: { lastRunAt: chainSyncLastRunAt?.() ?? null },
     };
   }
 
@@ -420,8 +429,7 @@ export function createServer(opts: ServerOptions): Server {
       }
       throw verifyError(result.status, result.code);
     }
-    const { mint, wallet, memo, blockTime } = result;
-    const { disown, created } = db.insertDisown({ mint, wallet, memo, signature, cluster, blockTime: blockTime ?? now() });
+    const { disown, created } = storeDisown(db, cluster, signature, result, now());
     return [created ? 201 : 200, disown];
   }
 

@@ -98,7 +98,7 @@ function assertError(res: { status: number; body: any }, status: number, code: s
 test('health reports the cluster with CORS headers', async () => {
   const res = await call('GET', '/api/health');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { cluster: 'devnet', stream: { live: false, lastMessageAt: null }, alerts: null });
+  assert.deepEqual(res.body, { cluster: 'devnet', stream: { live: false, lastMessageAt: null }, alerts: null, chainSync: { lastRunAt: null } });
   assert.equal(res.headers.get('access-control-allow-origin'), 'http://web.local');
 });
 
@@ -119,6 +119,7 @@ test('health reports the stream live while its last frame is at most 120s old', 
     cluster: 'devnet',
     stream: { live: true, lastMessageAt: '1970-01-01T00:14:40.000Z' },
     alerts: null,
+    chainSync: { lastRunAt: null },
   });
 });
 
@@ -127,6 +128,7 @@ test('health reports a stale, unsubscribed or silent stream as not live', async 
     cluster: 'devnet',
     stream: { live: false, lastMessageAt: '1970-01-01T00:14:39.999Z' },
     alerts: null,
+    chainSync: { lastRunAt: null },
   });
   assert.equal(((await health(t, () => ({ subscribed: false, lastMessageAt: 1_000_000 }))) as any).stream.live, false);
   assert.deepEqual(((await health(t, () => ({ subscribed: true, lastMessageAt: null }))) as any).stream, {

@@ -78,3 +78,10 @@ test("a verified disown is headed by the X handle, and the name is marked as not
   expect(document.body.textContent).not.toContain("by our team");
   screen.getByText("Name given");
 });
+
+test("a verified disown says whether the coin lists the same X account", async () => {
+  await renderMint("mainnet-beta", "verified");
+  screen.getByText(
+    /This coin lists (the same|a different) X account|lists no X account/
+  );
+});

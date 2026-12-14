@@ -264,6 +264,14 @@ function Panel({
   );
 }
 
+// Says whether the coin's own X account is the one that disowned it.
+function coinHandleNote(coinHandle: string | null | undefined, handle: string) {
+  if (!coinHandle) return "CoinGecko lists no X account for this coin.";
+  return coinHandle.toLowerCase() === handle.toLowerCase()
+    ? "This coin lists the same X account."
+    : `This coin lists a different X account: @${coinHandle}.`;
+}
+
 function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
   const coin =
     [report.symbol && `$${report.symbol}`, report.name]
@@ -283,7 +291,8 @@ function Verdict({ report, sample }: { report: MintReport; sample: boolean }) {
         title={`@${creator.xHandle} says this coin is not theirs`}
       >
         We checked that @{creator.xHandle} posted this wallet&apos;s address.
-        The name they gave is “{creator.name}”. We have not checked the name.
+        The name they gave is “{creator.name}”. We have not checked the name.{" "}
+        {coinHandleNote(report.enrichment?.twitterHandle, creator.xHandle)}
       </Panel>
     );
   }

@@ -97,6 +97,10 @@ export function openDb(path: string) {
       chat_id TEXT NOT NULL,
       PRIMARY KEY (wallet, chat_id)
     );
+    CREATE TABLE IF NOT EXISTS chain_cursors (
+      wallet TEXT PRIMARY KEY,
+      last_signature TEXT NOT NULL
+    );
   `);
 
   // Any change must be verified again, or a verified wallet could take on another identity.
@@ -121,6 +125,11 @@ export function openDb(path: string) {
   const disownsByMint = db.prepare(`${disownSelect} WHERE d.mint = ? AND d.cluster = ? ORDER BY d.block_time DESC`);
   const addDisown = db.prepare(
     `INSERT OR IGNORE INTO disowns (mint, wallet, signature, memo, block_time, cluster) VALUES (?, ?, ?, ?, ?, ?)`,
+  );
+  const cursorOf = db.prepare('SELECT last_signature FROM chain_cursors WHERE wallet = ?');
+  const setCursor = db.prepare(
+    `INSERT INTO chain_cursors (wallet, last_signature) VALUES (?, ?)
+     ON CONFLICT (wallet) DO UPDATE SET last_signature = excluded.last_signature`,
   );
 
   const matchByMint = db.prepare('SELECT * FROM matches WHERE mint = ? ORDER BY created_at DESC LIMIT 1');
@@ -189,6 +198,10 @@ export function openDb(path: string) {
     insertDisown(d: Omit<Disown, 'creator'>): { disown: Disown; created: boolean } {
       const created = addDisown.run(d.mint, d.wallet, d.signature, d.memo, d.blockTime, d.cluster).changes === 1;
       return { disown: getDisown(d.mint, d.wallet, d.cluster)!, created };
+    },
+    getChainCursor: (wallet: string): string | null => (cursorOf.get(wallet) as any)?.last_signature ?? null,
+    setChainCursor(wallet: string, signature: string) {
+      setCursor.run(wallet, signature);
     },
     listDisowns: (mint: string, cluster: Cluster): Disown[] => disownsByMint.all(mint, cluster).map(toDisown),
     getDisown,

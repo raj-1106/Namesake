@@ -1,7 +1,8 @@
 // Usage: npm start -- [term...]
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { alertMessages } from './alert-targets.ts';
-import { createServer, trimOrigin } from './api.ts';
+import { createServer, storeDisown, trimOrigin } from './api.ts';
+import { createChainSync } from './chain-sync.ts';
 import { fetchSearchPools, fetchTokenInfo, fetchTokenPools, fetchWalletTrades } from './coingecko.ts';
 import { openDb } from './db.ts';
 import { rpcUrlFor, verifyDisown } from './disown.ts';
@@ -113,6 +114,19 @@ const stream = listen(apiKey, (event) => {
   alert(event, saved, notified);
 });
 
+const chainSync =
+  process.env.CHAIN_SYNC === 'off'
+    ? null
+    : createChainSync({
+        db,
+        cluster,
+        rpcUrl,
+        verify: (signature) => verifyDisown(signature, { rpcUrl }),
+        record: (signature, result) => storeDisown(db, cluster, signature, result, now()),
+        now,
+        log: console.log,
+      });
+
 const server = createServer({
   db,
   enricher: publicEnricher,
@@ -124,6 +138,7 @@ const server = createServer({
   rpcCallsPerMin,
   trustProxyHops,
   streamStatus: stream.status,
+  chainSyncLastRunAt: chainSync?.lastRunAt,
   publicLookupsPerIpPerMin,
   proxyKey: process.env.NAMESAKE_PROXY_KEY || undefined,
   searchPools: (query) => fetchSearchPools(query, { apiKey }),
@@ -132,6 +147,7 @@ const server = createServer({
   alerts: bot ? { botUsername: botUsername! } : undefined,
 });
 bot?.start();
+chainSync?.start();
 server.listen(port, () => console.log(`Listening on port ${port} (${cluster})`));
 
 let stopping = false;
@@ -140,6 +156,7 @@ const shutdown = () => {
   stopping = true;
   setTimeout(() => process.exit(1), 10_000).unref();
   stream.stop();
+  chainSync?.stop();
   server.close(async () => {
     await bot?.stop();
     db.close();
